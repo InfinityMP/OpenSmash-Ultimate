@@ -2,8 +2,8 @@
 # release with
 #   OpenSmash-vX.Y.Z-Windows-x64.zip       what Infinity Launcher installs: the project and recomplauncher.json
 #                                          (tools/make_recomplauncher_zip.py); its setup builds build/ssbu.exe
-#   opensmash-runtime-windows-<isa>.zip    the prebuilt runtime (runtime-release.yml, the same commit)
-#   opensmash-release.json, SHA256SUMS     versions and SHA-256s (tools/release/make_release.py)
+#   opensmash-release.json, SHA256SUMS     version and SHA-256s (tools/release/make_release.py)
+# (No prebuilt runtime: the game is always built from source on the player's PC, never OpenSmash's own program.)
 # (OpenSmash's launchers - OpenSmash.exe and the Linux and macOS ones - and their fighter icons are not in this fork.)
 # Nothing in it comes from the game: the whole history is checked first (check_no_game_data.py) and every file of
 # the release is audited again before the draft is made. A person publishes the draft.
@@ -46,23 +46,15 @@ jobs:
       - name: Release tools' own tests
         run: python3 -I tests/test_make_release.py
 
-  runtime:
-    needs: check
-    uses: ./.github/workflows/runtime-release.yml
-    with:
-      ref: ${{ needs.check.outputs.tag }}   # (workflow_dispatch: the tag's commit, not the branch the run started from)
 
   draft:
-    needs: [check, runtime]
+    needs: [check]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.check.outputs.tag }}
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
+
       - name: The launchers' zip
         # (Infinity Launcher installs OpenSmash from OpenSmash-<tag>-Windows-x64.zip, for every release, testing ones too.
         # The tag's commit is the one checked out: HEAD.)

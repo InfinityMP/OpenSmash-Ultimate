@@ -80,7 +80,6 @@ class RecompLauncherZip(unittest.TestCase):
         self.assertNotIn("--exe", draft[step:step + 300])
         self.assertIn("--out dist", draft[step:step + 300])
         self.assertLess(step, draft.index("make_release.py manifest"))   # (audited and in SHA256SUMS with the rest)
-        self.assertLess(draft.index("download-artifact"), step)
 
 
 if __name__ == "__main__":
