@@ -2,7 +2,7 @@
 /* The commit this program was built from (SSBU_BUILD_COMMIT_CHECK, on unless 0).
  *
  * The 40 '?' after the marker below are written over with the commit by the build, right after it links the program
- * (tools/build_commit.py stamp, from tools/recomp.py's link and tools/runtime_fetch.py), and the game library has one
+ * (tools/build_commit.py stamp, from tools/recomp.py's link), and the game library has one
  * of its own (tools/game_dll.py: rt_game_build_commit). At start the program says both, and the sources' commit
  * (tools/source_version.txt, which the updater writes), with a warning when the build is not the sources' one: an
  * update whose build was skipped or failed. Before, reports named the sources' commit only, which said nothing of

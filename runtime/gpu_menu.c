@@ -235,7 +235,7 @@ enum {
     R_NET_STATUS, R_NET_COPY_CODE, R_NET_MODE, R_NET_CODE, R_NET_SERVER, R_NET_NAME, R_NET_DIRECT, R_NET_PROTOCOL,
     R_LOBBY, R_MATCH_FIND, R_MATCH_CANCEL, R_ROOMS,
     R_UI_LANGUAGE, R_LANGUAGE, R_VOLUME, R_UW_ONLINE, R_OPEN_LOGS, R_RESTART, R_QUIT, R_REMAP_BACK, R_MODS_STATE, R_MOD_CODE, R_MODS_OFF, R_LAN_ROOMS,
-    R_KEYS, R_KEYS_BACK, R_KEYS_RESET, R_RENDERER, R_ROOMS_PREV, R_ROOMS_NEXT, R_ROOMS_GAME_PAGE, R_RUNAHEAD, R_NET_ROLLBACK, R_NET_DELAY, R_NET_REGION,
+    R_KEYS, R_KEYS_BACK, R_KEYS_RESET, R_RENDERER, R_ROOMS_PREV, R_ROOMS_NEXT, R_ROOMS_GAME_PAGE, R_RUNAHEAD, R_NET_ROLLBACK, R_NET_DELAY,
     R_FRAMERATE, R_MOTION,
     R_PADSEL_FIRST = 300, /* + the controller's place (PAD_SLOTS at most): opens its settings */
     R_REMAP_FIRST = 100,  /* + console button */
@@ -330,9 +330,8 @@ static int osk_max = 32, osk_min, osk_scripted; /* (osk_scripted: SSBU_MENU_OSK'
 
 static struct { int mode; char custom[128], code[40], name[40], host_room[40]; int direct, protocol, rollback; } net;
 enum { NET_PUBLIC, NET_PRIVATE, NET_CUSTOM, NET_OFFLINE, NET_LAN, NET_HOST, NET_MODE_COUNT };
-/* (the first choice is the official lobby: relay only, one server a region - net_region.c. OpenSmash 0.5.0: Epic Online
- * Services are gone, and an "eos" line in online_server.txt reads as the official lobby, net_relay.c) */
-static const char *const NET_MODES[NET_MODE_COUNT] = {"official lobby (relay only, EU / NA East / SA)", "private lobby (a code)", "your own server", "offline",
+/* (the first choice is the lobby Infinity Launcher names: net_region.c) */
+static const char *const NET_MODES[NET_MODE_COUNT] = {"Infinity", "private lobby (a code)", "your own server", "offline",
                                                       "this network (LAN)", "host a room (this PC)"};
 
 static void net_load(void)
@@ -1423,7 +1422,7 @@ static void build(void)
             break;
         }
         r = add(R_NET_MODE, K_CHOICE, W_RESTART, "Play online in",
-                "Official lobby: everyone's rooms on your region's server (EU / NA East / SA); every match is relayed, so no player's address reaches another. "
+                "Infinity: everyone on the Infinity network; every match is relayed, so no player's address reaches another. "
                 "Private: only players with the same code. Your own server: host:port. "
                 "Offline: no netplay. This network: a private room hosted on your local network, found by itself.");
         snprintf(r->value, sizeof r->value, "%s", ui_text(NET_MODES[net.mode]));
@@ -1450,27 +1449,10 @@ static void build(void)
             r = add(R_NET_SERVER, K_TEXT, W_RESTART, "Server", "The lobby server's address and port, e.g. 192.168.1.20:39420.");
             snprintf(r->value, sizeof r->value, "%s", net.custom[0] ? net.custom : "(none)");
         }
-        if (net.mode == NET_PUBLIC || net.mode == NET_PRIVATE)
-        { /* (the official lobbies, one a region: net_region.c; config/server_region.txt, the launcher's too) */
-            int other = 0, region = net_region_setting(&other), ms = -1, pick = other || region >= 0 ? -1 : net_region_auto(&ms);
-            r = add(R_NET_REGION, other ? K_INFO : K_CHOICE, other ? W_NONE : W_RESTART, "Server region",
-                    other ? "This install names its own official server (config/official_lobby.txt or SSBU_OFFICIAL_LOBBY): no regions."
-                          : "The official server you play on. Auto: the closest one (the lowest ping). Players on another region are not listed.");
-            if (other)
-                snprintf(r->value, sizeof r->value, "%.60s", net_official_lobby());
-            else if (region >= 0)
-                snprintf(r->value, sizeof r->value, "%s", NET_REGIONS[region].label);
-            else if (pick >= 0 && ms >= 0)
-                snprintf(r->value, sizeof r->value, "Auto (%s, %d ms)", NET_REGIONS[pick].label, ms);
-            else if (pick >= 0)
-                snprintf(r->value, sizeof r->value, "Auto (%s)", NET_REGIONS[pick].label);
-            else
-                snprintf(r->value, sizeof r->value, "%s", ui_text("Auto"));
-        }
         r = add(R_NET_NAME, K_TEXT, W_RESTART, "Your name", "What other players see (up to 32 letters).");
         snprintf(r->value, sizeof r->value, "%s", net.name[0] ? net.name : "(picked at the first online start)");
         r = add(R_NET_DIRECT, K_CHOICE, W_RESTART, "Direct connections",
-                "Private rooms and This network (LAN) only. On: players connect to each other directly (less lag), and a room on this network is announced. Off: everything goes through the host's game. The official lobbies never use direct connections.");
+                "Private rooms and This network (LAN) only. On: players connect to each other directly (less lag), and a room on this network is announced. Off: everything goes through the host's game. Infinity never uses direct connections.");
         snprintf(r->value, sizeof r->value, "%s", on_off(net.direct));
         r = add(R_NET_DELAY, K_CHOICE, W_NOW, "Input delay",
                 "The frames the game's own netcode waits before your inputs count online (Auto: its own choice, from the connection). Fewer frames answer sooner but stutter on a slow connection. Counts from the next match.");
@@ -2050,12 +2032,6 @@ static void change(const Row *row, int dir)
         net.mode = cycle(net.mode, NET_MODE_COUNT, dir);
         net_save_server();
         break;
-    case R_NET_REGION: /* Auto, then each region */
-    {
-        int v = net_region_setting(NULL) + 1; /* (0 auto, 1.. the regions) */
-        net_region_save(cycle(v, NET_REGION_COUNT + 1, dir) - 1);
-        break;
-    }
     case R_NET_DIRECT:
         net.direct = !net.direct;
         settings_line_write(config_path(CONFIG_ONLINE_DIRECT), net.direct ? "on" : "off");

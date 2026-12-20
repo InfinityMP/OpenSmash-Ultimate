@@ -214,35 +214,16 @@ static u64 process_age_ms(void) { return rt_now_ns() / 1000000; }
  * the files the settings menu and the launcher write, where no SSBU_NET_* variable says them.
  * online_server.txt: "host:port [lobby code]" or "off"; online_name.txt: the name (one is picked
  * and kept there when it is missing); online_direct.txt: "off" for no direct connections. */
-/* (before the server regions, net_region.c: one lobby for every player)
- * online_server.txt "auto" (the default): the one public lobby, in Europe, which every player shares: matchmaking,
- * the game server and every GSP result (owner 2026-11-16). The North American
- * lobby is gone: "na", "eu" and its address (with or without a lobby code, which is kept) mean this one; any other
- * server a player named is kept as it is. */
-/* (v0.5.0) "auto" is the official lobby: relay only (it never introduces games to each other, so no player's
- * internet address reaches another game), a signed-in player's lobby ticket in every JOIN, and no direct paths
- * with it. Its address: net_region.c's (the server region, or an override). The older public lobbies' names mean it too. */
-/* (OpenSmash 0.5.0) one official lobby a region (net_region.c): the one config/server_region.txt names, or with "auto"
- * the one that answers soonest; an override (the variable, the file) is that server and nothing else. Any region's
- * lobby in online_server.txt means "the official lobby": which one is the region setting's to say.
- * (OpenSmash 0.5.0) Epic Online Services are gone: "eos" (online_server.txt, SSBU_NET_RELAY, an older game's Discord
- * join secret) means the official lobby too. */
-static const char *public_lobby(void) { return net_region_lobby(); }
-#define PUBLIC_LOBBY public_lobby()
+/* "auto" is the lobby this game is told (net_region.c), or offline with none. So are the words and names an OpenSmash
+ * game may have written: "na", "eu", "eos" and its lobbies' addresses. It is relay only (it never introduces games to
+ * each other, so no player's internet address reaches another game), with a signed-in player's ticket in every JOIN. */
 static int means_public_lobby(const char *host) {
-    char other[256];   /* (an override's server; read, not decided: nothing is measured for a server of the player's own) */
-    return !_stricmp(host, "auto") || !_stricmp(host, "na") || !_stricmp(host, "eu") || !_stricmp(host, "eos") || !_strnicmp(host, "smash.recomps.wtf:", 18) ||
-           !_stricmp(host, "smash.recomps.wtf") || !_strnicmp(host, "opensmash-lobby.duckdns.org", 27) ||   /* (the older public lobbies, replaced by the official one) */
-           net_region_of_lobby(host) >= 0 || (net_region_override(other, sizeof other) && !_stricmp(host, other));
+    char told[256];
+    return !_stricmp(host, "auto") || !_stricmp(host, "na") || !_stricmp(host, "eu") || !_stricmp(host, "eos") || net_not_ours(host) ||
+           (net_lobby_told(told, sizeof told) && !_stricmp(host, told));
 }
-const char *net_official_lobby(void) { return public_lobby(); }
 int net_means_official_lobby(const char *host) { return host && means_public_lobby(host); }
-static int official_relay(void) {
-    char other[256];   /* (a relay that is no official lobby's: said without deciding the region, which may measure) */
-    if (!relay_text[0] || (net_region_of_lobby(relay_text) < 0 && !(net_region_override(other, sizeof other) && !_stricmp(relay_text, other)))) return 0;
-    return !_stricmp(relay_text, public_lobby());
-}
-
+static int official_relay(void) { return relay_text[0] && !_stricmp(relay_text, net_official_lobby()); }
 /* (v0.5.0) the signed-in player's lobby ticket for the official lobby ("<account id>|<name>|<expiry>.<signature>",
  * made by the accounts database through the launcher): SSBU_ONLINE_TICKET, or the file SSBU_ONLINE_TICKET_FILE names
  * (the launcher writes a new one before the old one expires: read again at most every 5 s). Its name is the online name. */
@@ -268,21 +249,9 @@ static void ticket_refresh(void) {
         memcpy(name, a + 1, (size_t)(b - a - 1));
     }
 }
-/* (#510) the official lobby and no ticket: net_status says so, and what to do. A launcher that signs in names itself
- * (OPENSMASH_LAUNCHER_VERSION, OpenSmash.Core.VersionInfo.EnvName) or the ticket's file; neither, on Windows, is an
- * OpenSmash.exe from before the account sign-in (v0.4.x: a copy that follows main keeps it without the .NET SDK) or
- * no launcher at all, and "sign in in the launcher" cannot be done there. */
+/* the lobby and no ticket: net_status says so, and what to do */
 static volatile LONG no_ticket;
-static const char *no_ticket_hint(void) {
-    const char *lv = getenv("OPENSMASH_LAUNCHER_VERSION"), *f = getenv("SSBU_ONLINE_TICKET_FILE");
-    if ((lv && *lv) || (f && *f)) return "SIGN IN in the OpenSmash launcher, then join again";
-#ifdef _WIN32
-    return "this launcher is too old to sign in: get the new OpenSmash.exe (tools\\build_launcher.ps1 with the .NET 8 SDK, or an update), then SIGN IN";
-#else
-    return "start the game from the OpenSmash launcher and SIGN IN there";
-#endif
-}
-
+static const char *no_ticket_hint(void) { return "start the game from Infinity Launcher, signed in to your Infinity account"; }
 /* online_name.txt (one is picked and kept there when it is missing), where SSBU_NET_NAME does not say a name. */
 static void name_from_file(void) {
     char line[256];
@@ -313,9 +282,9 @@ static void configure_from_files(void) {
     if (!host[0] || !_stricmp(host, "off")) return;
     /* "host [room]": this game hosts a private room (the same as SSBU_NET_HOST) */
     if (!_stricmp(host, "host")) { hosting = 1; snprintf(host, sizeof host, "127.0.0.1:%u", port); }
-    if (means_public_lobby(host)) snprintf(host, sizeof host, "%s", PUBLIC_LOBBY);
+    if (means_public_lobby(host)) snprintf(host, sizeof host, "%s", net_official_lobby());
     else if (!hosting && _stricmp(host, "lan"))   /* (2124-0300 with no reason in the log: a server typed in by hand) */
-        fprintf(stderr, "[net] lobby server set by hand in online_server.txt: %s (not the official lobby; \"auto\" there is the official one)\n", host);
+        fprintf(stderr, "[net] lobby server set by hand in online_server.txt: %s (\"auto\" there is Infinity)\n", host);
     snprintf(relay_text, sizeof relay_text, "%s", host);
     if (code[0] && !getenv("SSBU_NET_ROOM")) { snprintf(room, sizeof room, "%s", code); room_named = 1; }
     name_from_file();
@@ -324,39 +293,10 @@ static void configure_from_files(void) {
      * rooms, where they are on by default: net_start's "a private room") */
 }
 
-/* A friend's "Join" in Discord for another lobby (net_discord.c): config/discord_join.txt, one line "<r|a> <lobby>
- * <lobby code, - none> <room host's address or arena ID> <unix time>". Taken at the next start, within DISCORD_JOIN_FOR
- * seconds: that lobby and lobby code for this start only (the settings stay as they are), and a room's host listed
- * first in Local Wireless's Rooms List: the official lobby for this start, whatever online_server.txt says (an older
- * game on Epic Online Services wrote "eos" as the lobby: the official lobby too, means_public_lobby). */
-#define DISCORD_JOIN_FOR (15 * 60)
-static void discord_join_at_start(void) {
-    const char *path = "config/discord_join.txt";
-    char text[512];
-    FILE *f = fopen(path, "rb");
-    if (!f) return;
-    size_t n = fread(text, 1, sizeof text - 1, f);
-    fclose(f);
-    remove(path);   /* (once: a later start plays as the settings say) */
-    text[n] = 0;
-    char kind[4], relay[80], code[NAME_LEN + 1], target[48];
-    long long at = 0;
-    if (sscanf(text, "%3s %79s %32s %47s %lld", kind, relay, code, target, &at) != 5 || (strcmp(kind, "r") && strcmp(kind, "a"))) return;
-    long long now = (long long)time(NULL);
-    if (now < at || now - at > DISCORD_JOIN_FOR) return;
-    /* (v0.5.0) only the official lobby: a Join secret is made by another player's game, and one made up could send
-     * this game, with its lobby ticket, to any server */
-    if (!means_public_lobby(relay)) { fprintf(stderr, "[net] a Discord join for another lobby was ignored (only the official one)\n"); return; }
-    /* (the friend's region: rooms and arenas are a lobby's own, so this start plays on theirs; the saved choice stays.
-     * With an override there are no regions, and "eos" names none: net_region_use changes nothing) */
-    net_region_use(net_region_of_lobby(relay));
-    snprintf(relay_text, sizeof relay_text, "%s", PUBLIC_LOBBY);
-    if (strcmp(code, "-")) { snprintf(room, sizeof room, "%s", code); room_named = 1; }
-    struct in_addr a;
-    if (kind[0] == 'r' && inet_pton(AF_INET, target, &a) == 1) net_rooms_pick(ntohl(a.s_addr));
-    fprintf(stderr, "[net] joining from Discord: lobby %s, %s %s\n", relay_text, kind[0] == 'r' ? "the room of" : "Battle Arena", target);
+static int somewhere_to_play(const char *host) {   /* (online_server.txt's word: not "off", nor the lobby with none named) */
+    char told[256];
+    return host[0] && _stricmp(host, "off") && (!means_public_lobby(host) || net_lobby_told(told, sizeof told));
 }
-
 int net_rollback_default(void) {
     static int v = -1;
     if (v >= 0) return v;
@@ -374,10 +314,10 @@ int net_rollback_default(void) {
     if (private_target()) return v = 1;
     /* (a private room started by Host/Join SSBU Netplay.bat: SSBU_NET_HOST or SSBU_NET_RELAY, no --online) */
     if (h && *h && strcmp(h, "0")) return v = 1;
-    if (r && *r) return v = _stricmp(r, "off") != 0;
+    if (r && *r) return v = somewhere_to_play(r);
     if (!settings_online()) return v;
     if (settings_line_read(config_path(CONFIG_ONLINE_SERVER), line, sizeof line)) sscanf(line, "%255s", host);
-    return v = host[0] && _stricmp(host, "off") != 0;
+    return v = somewhere_to_play(host);
 }
 
 /* online_protocol.txt (the settings menu's Online > Netplay version): 3 or 2, the version to ask for
@@ -430,12 +370,11 @@ static BOOL CALLBACK configure_once(PINIT_ONCE once, void *param, void **ctx) {
     else if (r && *r) {
         /* (the macOS and Linux launchers pass online_server.txt's first word as SSBU_NET_RELAY: "auto", "na" and "eu"
          * are the public lobby there too - issue #259, they were taken as host names and nothing was joined) */
-        if (means_public_lobby(r)) snprintf(relay_text, sizeof relay_text, "%s", PUBLIC_LOBBY);
+        if (means_public_lobby(r)) snprintf(relay_text, sizeof relay_text, "%s", net_official_lobby());
         else if (_stricmp(r, "off")) snprintf(relay_text, sizeof relay_text, "%s", r);
     }
     else if (settings_online()) configure_from_files();
     if (net_private_play()) name_from_file();
-    else if (!hosting && relay_text[0] && _stricmp(relay_text, "lan")) discord_join_at_start();
     lan_mode = !hosting && !_stricmp(relay_text, "lan");
     /* (a private room: the host's own game is the relay, on the players' own network or at an address the host gave out
      * by hand, and This network (LAN) finds it by the host's beacons, which are only sent with direct connections on.
@@ -455,11 +394,11 @@ static BOOL CALLBACK configure_once(PINIT_ONCE once, void *param, void **ctx) {
     if (hosting || lan_mode) proto_wanted = NET_PROTOCOL;   /* (a private room's relay: version 2) */
     proto = proto_wanted;
     if (official_relay()) {   /* (v0.5.0: relay only, and the account's name) */
-        if (direct_ok) fprintf(stderr, "[net] direct paths stay off with the official lobby\n");
+        if (direct_ok) fprintf(stderr, "[net] direct paths stay off on Infinity\n");
         direct_ok = 0;
         ticket_refresh();
         InterlockedExchange(&no_ticket, !ticket[0]);
-        if (!ticket[0]) fprintf(stderr, "[net] no lobby ticket, the official lobby takes signed-in players only: %s\n", no_ticket_hint());
+        if (!ticket[0]) fprintf(stderr, "[net] no lobby ticket, Infinity takes signed-in players only: %s\n", no_ticket_hint());
     }
     return TRUE;
 }
@@ -2735,7 +2674,7 @@ static DWORD WINAPI client_thread(LPVOID unused) {
         if (!joined && t - last_join >= 500) { send_join(); last_join = t; if (!first_join) first_join = t; }
         if (!heard && !said_silent && first_join && t - first_join >= LOBBY_SILENT_MS) {
             said_silent = 1;
-            fprintf(stderr, "[net] the lobby %s has not answered in %d s (online_server.txt: \"auto\" is the official lobby; a firewall can block UDP)\n",
+            fprintf(stderr, "[net] the lobby %s has not answered in %d s (online_server.txt: \"auto\" is Infinity; a firewall can block UDP)\n",
                     relay_text, LOBBY_SILENT_MS / 1000);
         }
         if (joined && t - last_ping >= 1000) {
@@ -3031,7 +2970,7 @@ void net_status(char *out, size_t n) {
     start();
     if (net_backend) { net_backend->status(out,n); return; }
     if (!configured) { if (n) out[0] = 0; return; }
-    if (no_ticket && !joined) { snprintf(out, n, "Netplay: not signed in, the official lobby takes signed-in players only\n%s", no_ticket_hint()); return; }
+    if (no_ticket && !joined) { snprintf(out, n, "Netplay: not signed in, Infinity takes signed-in players only\n%s", no_ticket_hint()); return; }
     if (reject_text[0] && !joined) { snprintf(out, n, "Netplay: %s%s%s", reject_text, reject_detail[0] ? "\n" : "", reject_detail); return; }
     if (lan_mode && !joined && lan_state != NET_LAN_FOUND) { snprintf(out, n, "Netplay: looking for a room on this network..."); return; }
     if (!joined && net_unreachable()) { snprintf(out, n, "Netplay: no answer from %s - playing offline (still trying)", relay_text); return; }

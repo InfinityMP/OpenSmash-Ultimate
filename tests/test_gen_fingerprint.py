@@ -4,7 +4,6 @@ game files:
     layout or recomp.py's compile and link steps (modcache.DRIVER_ONLY, which nothing the generator runs reaches)
     write no module's C again; code the generator runs does; a stamp from the fingerprint by the bytes stays current
     while those bytes are today's;
-  - a release install asks recomp.py for the release's prebuilt runtime first (SSBU_PREBUILT_RUNTIME);
   - the commit file the updater writes at every update, and the launchers' own tools, are no reason to build
     (SSBU_UPDATE_GATE)."""
 import ast
@@ -159,23 +158,6 @@ class Stamps(unittest.TestCase):
                 self.assertEqual(recomp.module_fingerprints(['main']), {'main': ('meaning-main', ('bytes-main',))})
             with mock.patch.dict(os.environ, {'SSBU_GEN_FINGERPRINT': '0'}):
                 self.assertEqual(recomp.module_fingerprints(['main']), {'main': ('meaning-main', ())})
-
-
-class PrebuiltRuntime(unittest.TestCase):
-    """build_game.prebuilt_runtime_first: the release whose runtime recomp.py's link takes when only it changed."""
-    def test_a_release_install(self):
-        with mock.patch.object(build_game, 'LINUX', False), mock.patch.object(build_game, 'MACOS', False):
-            env = {'OPENSMASH_RELEASE_TAG': 'v0.5.4'}
-            self.assertEqual(build_game.prebuilt_runtime_first(True, env), 'v0.5.4')
-            self.assertEqual(env['SSBU_PREBUILT_RUNTIME'], 'v0.5.4')
-            for dll, env in ((False, {'OPENSMASH_RELEASE_TAG': 'v0.5.4'}), (True, {}), (True, {'OPENSMASH_RELEASE_TAG': 'main'}),
-                             (True, {'OPENSMASH_RELEASE_TAG': 'v0.5.4', 'SSBU_PREBUILT_RUNTIME': '0'})):
-                self.assertIsNone(build_game.prebuilt_runtime_first(dll, env), env)
-                self.assertNotEqual(env.get('SSBU_PREBUILT_RUNTIME'), 'v0.5.4')
-            self.assertEqual(build_game.prebuilt_runtime_first(True, {'SSBU_PREBUILT_RUNTIME': 'v0.5.3'}), 'v0.5.3')
-        for platform in ('LINUX', 'MACOS'):
-            with mock.patch.object(build_game, platform, True):
-                self.assertIsNone(build_game.prebuilt_runtime_first(True, {'OPENSMASH_RELEASE_TAG': 'v0.5.4'}))
 
 
 class UpdateGate(unittest.TestCase):

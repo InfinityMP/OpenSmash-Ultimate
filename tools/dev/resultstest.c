@@ -13,6 +13,7 @@
 int account_nsa_hex(char out[17]) { out[0] = 0; return 0; }
 const char *net_relay_address(void) { return NULL; }
 int net_means_official_lobby(const char *host) { (void)host; return 0; }
+int net_not_ours(const char *where) { (void)where; return 0; }
 const char *net_official_lobby(void) { return NULL; }
 
 static int failures, checks;

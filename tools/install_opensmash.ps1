@@ -2082,8 +2082,7 @@ function Step-Build {
     $build += '--std-plugins'
     $buildStart = Get-Date
     # (v0.5.0) an install of a release (the launcher names its tag in OPENSMASH_RELEASE_TAG): the game as a library
-    # of its own (ssbu_game.dll) and the release's prebuilt runtime in place of the one built here (tools/runtime_fetch.py),
-    # so a runtime fix of a later release needs no compile of the game
+    # of its own (ssbu_game.dll), so a runtime fix of a later release needs no compile of the game
     $releaseTag = [string]$env:OPENSMASH_RELEASE_TAG
     $gameDll = $releaseTag -match '^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$'
     if ($gameDll) { $build += '--game-dll' }
@@ -2105,23 +2104,12 @@ function Step-Build {
                 Write-Warn 'the game folder could not be read again (see above): DLC added since the last build is not turned on yet; the game is as it was'
             }
         }
-        # (the online files beside the program - Discord's; Epic Online Services' too before 0.5.0 - on every update,
-        # built or not: a fetch that failed at the last build was otherwise never tried again, issue #389. Nothing is
-        # downloaded when they are current.)
-        if ((Invoke-Python @((Join-Path $Root 'tools\online_files.py'), (Join-Path $Root 'build'))) -ne 0) {
-            Write-Warn 'the Discord files could not be fetched (see above): no Discord sign-in in the game until they are; Play in the launcher tries again'
-        }
         return $true
     }
     if ($SkipBuild) { Write-Info 'the program, fonts, data, DLC and fighters; not the build itself (-SkipBuild)' }
     else { Write-Info 'the program, fonts, data, DLC and fighters, then the build: 30 minutes to a few hours' }
     if ((Invoke-Python $build) -ne 0) { throw 'The build stopped (the message above says why). Fix that, then run OpenSmash.exe again: it carries on where it stopped.' }
     if ($SkipBuild) { return $false }
-    if ($gameDll -and (Test-Path (Join-Path $Root 'build\ssbu_game.dll'))) {
-        if ((Invoke-Python @((Join-Path $Root 'tools\runtime_fetch.py'), $releaseTag)) -ne 0) {
-            Write-Warn "the prebuilt runtime of $releaseTag could not be put in place (see above): the runtime built here stays"
-        }
-    }
     # the community's Skyline plugins that mods need (ARCropolis, Smashline 2, One Slot Effects, nro_hook),
     # from their own releases (tools\std_plugins.py checks each), then built into the game with the mods' own
     Write-Info 'the standard Skyline plugins: fetched from their releases and built in (tools\std_plugins.py, tools\skyline.py)'
@@ -2205,33 +2193,13 @@ function Repair-CompilerForUpdate {
     return $true
 }
 
-function Test-SoftCompilerCheck {
-    <# (-BuildAfterUpdate) Whether a failed compiler check only warns: a release's update (OPENSMASH_RELEASE_TAG), whose
-       build takes the prebuilt runtime, with the game already built here (build\ssbu.exe and build\ssbu_game.dll). #>
-    if ($env:SSBU_UPDATE_COMPILER_CHECK -eq 'strict') { return $false }
-    if ([string]$env:OPENSMASH_RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') { return $false }
-    if ($env:SSBU_PREBUILT_RUNTIME -eq '0') { return $false }
-    return ((Test-Path -LiteralPath (Join-Path $Root 'build\ssbu.exe') -PathType Leaf) -and
-            (Test-Path -LiteralPath (Join-Path $Root 'build\ssbu_game.dll') -PathType Leaf))
-}
-
 function Invoke-UpdateGameBuild {
     Write-Info 'Checking the game build after the source update'
     Step-CheckPc
     Step-Python
     $compiler = Test-Compiler
     if (-not $compiler.Ok -and (Repair-CompilerForUpdate $compiler.Output)) { $compiler = Test-Compiler }
-    if (-not $compiler.Ok -and (Test-SoftCompilerCheck)) {
-        # (F2B74FAB, 0.5.9: a check that failed on a PC whose game this same compiler had built - a folder with a
-        # non-ASCII letter, whose test program's link stopped. A release's update takes its prebuilt runtime and keeps
-        # the game library, so it may compile nothing: the build goes on, and if it does need the compiler, its own
-        # error says why. SSBU_UPDATE_COMPILER_CHECK=strict: stops here, as 0.5.9.)
-        Write-Warn 'the compiler did not pass the check; the update takes the release''s prebuilt runtime, so the build goes on (it stops by itself if it needs the compiler):'
-        $first = $compiler.Output -split "`n" | Where-Object { $_ -match 'ERROR|error:' } | Select-Object -First 2
-        foreach ($line in $first) { Write-Info $line.Trim() }
-        $env:SSBU_COMPILER_CHECK_SOFT = '1'   # (build_game.py's own check: a warning too, no compiler download)
-    }
-    elseif (-not $compiler.Ok) {
+    if (-not $compiler.Ok) {
         throw ("The game compiler is not ready. Open Setup to repair the compiler, then retry the update. If an antivirus " +
                "removed or locked files in this folder (deps\llvm, deps\msvc), add the OpenSmash folder as an exclusion first.`n" +
                $compiler.Output)

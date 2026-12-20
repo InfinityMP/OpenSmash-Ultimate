@@ -7,7 +7,7 @@ old watchdog and lobby) and reported v0.5.4's commit: the update brought the sou
 Now:
   - the runtime (runtime/hle_build_commit.c) and the game library (tools/game_dll.py's game_tables.c) carry a marker,
     MARKER and 40 '?', which the build fills in with the commit right after it links (stamp: tools/recomp.py link,
-    and tools/runtime_fetch.py for a release's prebuilt runtime). The program says it at start ("[boot] build commit
+    at its link). The program says it at start ("[boot] build commit
     ..."), in its crash reports, and the launcher sends it with a report;
   - build/build_commit.txt beside it: the commit, where the marker is in build/ssbu.exe (so the launcher reads it
     without going through the file), and a digest of what the build was made from (inputs: the files

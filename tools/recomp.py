@@ -1708,12 +1708,6 @@ def link(dirs, exe, rt_dir=None, steps=None):
     game_lib = os.path.join(os.path.dirname(os.path.abspath(exe)), game_dll.DLL)
     library_side = {nro_table[:-2] + ".obj", tables[:-2] + ".obj"}
     every = [job for group in jobs.values() for job in group]
-    # (SSBU_PREBUILT_RUNTIME=<release tag>, tools/build_game.py's for a release install) Only the runtime is to be
-    # made again - the game library would be linked from the very objects it was linked from - so the release's
-    # prebuilt runtime is put in place now (tools/runtime_fetch.py, which the installer ran after this build anyway,
-    # over the one made here) and nothing is compiled. If it can't be (offline, or it does not take this library),
-    # the runtime is compiled here as before.
-    tag = os.environ.get("SSBU_PREBUILT_RUNTIME", "").strip()
     library = library_objects(dirs, rt_dir)
     failures, own = [], steps is None
     steps = steps or ladder.Ladder(progress.level_cost, "clang-cl", memory=ladder.memory_setting())
@@ -1729,22 +1723,6 @@ def link(dirs, exe, rt_dir=None, steps=None):
                 failures.extend(cc.compile_each(group, 4, compiled=lambda job, _level: record.compiled(job[1], keys[job[1]]),
                                                 flags=None if flags is None else list(flags), steps=steps))
     try:
-        if GAME_DLL and tag not in ("", "0"):
-            # the library's two small objects first (compiled again when a runtime header changed, to the same bytes,
-            # which library_kept goes by), then whether the library stays as it is
-            first = [job for job in every if job[1] in library_side]
-            compile_now(first)
-            every = [job for job in every if job not in first]
-            if not failures and library_kept(library, game_lib):
-                try:
-                    import runtime_fetch
-                    runtime_fetch.fetch(tag, build=os.path.dirname(os.path.abspath(exe)))
-                    library_touch(game_lib, library)
-                    print(f"the game library is the one linked from these objects, and {tag}'s prebuilt runtime is in place: "
-                          f"nothing else compiled or linked ({time.time() - t0:,.0f}s)")
-                    return True
-                except Exception as e:   # (runtime_fetch.Error, OSError, a check that timed out: never a reason to stop the build)
-                    print(f"the prebuilt runtime of {tag} could not be put in place ({e}): the runtime is compiled here")
         if objcache.summary(why):
             print(f"runtime: {objcache.summary(why)}")
         compile_now(every)

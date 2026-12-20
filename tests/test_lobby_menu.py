@@ -864,72 +864,23 @@ class Version(MenuTest):
         self.assertEqual(guest.row('Lobby')['value'], 'in a private room')
 
 
-class Region(MenuTest):
-    """Online > Server region (config/server_region.txt, runtime/net_region.c): Auto with its pick and the pick's ping,
-    or a region; shown with the official lobby only; an install's own official server instead. Nothing is sent to a
-    lobby: the answer times are SSBU_REGION_TEST_PINGS's."""
-    def online(self, server='auto', files=None, **more):
-        m = self.menu(None, files={'online_server.txt': server + '\n', **(files or {})}, SSBU_REGION_TEST_PINGS='eu=24,na-east=120', **more)
+class InfinityLobby(MenuTest):
+    """Online > Play online in: the first choice is the lobby Infinity Launcher names. No server regions."""
+    def online(self, server='auto', **more):
+        m = self.menu(None, files={'online_server.txt': server + '\n'}, SSBU_OFFICIAL_LOBBY='127.0.0.1:9', **more)
         m.key('ESC')
         m.type('3')
         return m
 
-    def test_official_lobby_is_the_default_and_eos_reads_as_it(self):
-        """(#448 on main named the default 'public (worldwide, Epic)'. Here "auto" is the official lobby, relay only, and
-        its label says so. Epic Online Services are gone (0.5.0): an "eos" line reads as the official lobby.)"""
-        m = self.online()
-        self.assertEqual(m.row('Play online in')['value'], 'official lobby (relay only, EU / NA East / SA)')
-        self.assertIn('Server region', m.labels())
-        e = self.online('eos')
-        self.assertEqual(e.row('Play online in')['value'], 'official lobby (relay only, EU / NA East / SA)')
-        self.assertIn('Server region', e.labels())
-        self.assertNotIn('Epic', ' '.join(e.labels()))
-        e.go_to('Play online in')
-        e.key('LEFT')   # (the first choice: around to the last, Host a room; then This network)
-        e.key('LEFT')
-        self.assertEqual((e.row('Play online in')['value'], e.file('online_server.txt')), ('this network (LAN)', 'lan'))
-
-    def test_auto_then_each_region(self):
-        m = self.online(files={'config/server_region_auto.txt': 'eu 24 1700000000\n'})
-        r = m.row('Server region')
-        self.assertEqual((r['value'], r['kind']), ('Auto (EU, 24 ms)', 1))
-        self.assertIn('Players on another region are not listed.', r['help'])
-        self.assertEqual(m.labels().index('Server region'), m.labels().index('Play online in') + 1)
-        m.go_to('Server region')
-        for value, saved in (('EU', 'eu'), ('NA East', 'na-east'), ('South America', 'sa'), ('Auto (EU, 24 ms)', 'auto')):
-            m.key('RIGHT')
-            self.assertEqual((m.row('Server region')['value'], m.file('config/server_region.txt')), (value, saved))
-        m.key('LEFT')
-        self.assertEqual((m.row('Server region')['value'], m.file('config/server_region.txt')), ('South America', 'sa'))
-        self.assertIn('Restart now', m.labels())   # (the next start plays there)
-        m.key('ESC')
-        m.key('ESC')   # (opened again: read from the file)
-        self.assertEqual(m.row('Server region')['value'], 'South America')
-
-    def test_the_file_as_it_is_read(self):
-        for text, value in (('NA-East\n', 'NA East'), ('# mine\neu\n', 'EU'), ('moon\n', 'Auto (NA East, 31 ms)'), ('auto\n', 'Auto (NA East, 31 ms)')):
-            m = self.online(files={'config/server_region.txt': text, 'config/server_region_auto.txt': 'na-east 31 1700000000\n'})
-            self.assertEqual(m.row('Server region')['value'], value, text)
-
-    def test_auto_not_measured_yet(self):
-        m = self.online(files={'config/keep.txt': ''})   # (the folder, no pick kept: asked in the background, shown when known)
-        self.assertIn(m.row('Server region')['value'], ('Auto', 'Auto (EU, 24 ms)'))
-        self.assertTrue(until(lambda: (m.file('config/server_region_auto.txt') or '').startswith('eu 24 '), 5))   # (kept for the next start)
-
-    def test_only_with_the_official_lobby(self):
-        for server, shown in (('auto', True), ('auto friends', True), ('eu.lobby.opensmashultimate.com:39421 friends', True),
-                              ('na.lobby.opensmashultimate.com:39421', True), ('off', False), ('lan', False), ('10.0.0.2:39420', False)):
+    def test_it_is_the_default_and_what_opensmash_wrote_reads_as_it(self):
+        for server in ('auto', 'eos', 'eu', 'na.lobby.opensmashultimate.com:39421', 'smash.recomps.wtf:39421'):
             m = self.online(server)
-            self.assertEqual('Server region' in m.labels(), shown, server)
-
-    def test_an_install_with_its_own_official_server(self):
-        m = self.online(files={'config/server_region.txt': 'na-east\n'}, SSBU_OFFICIAL_LOBBY='lobby.example:39421')
-        r = m.row('Server region')
-        self.assertEqual((r['value'], r['kind']), ('lobby.example:39421', 0))   # (said, not a choice)
-        self.assertIn('no regions', r['help'])
-        m = self.online(files={'config/official_lobby.txt': 'lobby.example:39421\n'})
-        self.assertEqual(m.row('Server region')['value'], 'lobby.example:39421')
-
+            self.assertEqual(m.row('Play online in')['value'], 'Infinity', server)
+            self.assertNotIn('Server region', m.labels())
+        m.go_to('Play online in')
+        m.key('LEFT')   # (the first choice: around to the last, Host a room; then This network)
+        m.key('LEFT')
+        self.assertEqual((m.row('Play online in')['value'], m.file('online_server.txt')), ('this network (LAN)', 'lan'))
 
 class Version2(MenuTest):
     """Netplay version 2, the default: the page says what version 3 would have, and sends nothing."""

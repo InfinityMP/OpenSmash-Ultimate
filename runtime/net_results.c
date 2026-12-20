@@ -133,6 +133,7 @@ size_t results_match_data(const MatchPlayed *m, char *out, size_t cap) {
 int account_nsa_hex(char out[17]);   /* (hle_env.c) */
 const char *net_relay_address(void);           /* (net.h, net_relay.c) */
 int net_means_official_lobby(const char *host);
+int net_not_ours(const char *where);
 const char *net_official_lobby(void);
 #define MATCH_QUEUE 16
 #define MATCH_RETRY_MS (10 * 1000)
@@ -233,12 +234,12 @@ static int set_lobby(const char *where, int default_port) {
 static int official_target(void) {
     const char *relay = net_relay_address();
     if (!relay || !net_means_official_lobby(relay)) {
-        fprintf(stderr, "[results] a match not sent: the game plays on no official lobby (%s)\n", relay ? relay : "no relay");
+        fprintf(stderr, "[results] a match not sent: the game does not play on Infinity (%s)\n", relay ? relay : "no relay");
         return 0;
     }
     const char *lobby = net_official_lobby();
     if (lobby && set_lobby(lobby, 39420)) { lobby_official = 1; return 1; }   /* (NET_DEFAULT_PORT: the relay's own when the name has none) */
-    fprintf(stderr, "[results] a match not sent: the official lobby's name (%s) is not host:port\n", lobby ? lobby : "none");
+    fprintf(stderr, "[results] a match not sent: the lobby's name (%s) is not host:port\n", lobby ? lobby : "none");
     return 0;
 }
 
@@ -291,6 +292,7 @@ static int thread_start(void) {
     const char *v = getenv("SSBU_RESULTS_LOBBY");
     int start = 1;   /* (unset or "auto": the official lobby the game plays on - see the top of this file) */
     if (v && *v && !_stricmp(v, "off")) start = 0;
+    else if (net_not_ours(v)) start = 0;   /* (OpenSmash's own servers are never contacted) */
     else if (v && *v && _stricmp(v, "auto") && !(lobby_fixed = set_lobby(v, 0))) {
         fprintf(stderr, "[results] SSBU_RESULTS_LOBBY=%s: not host:port\n", v);
         start = 0;
@@ -299,7 +301,7 @@ static int thread_start(void) {
         wake = CreateEventA(NULL, FALSE, FALSE, NULL);
         HANDLE th = wake ? CreateThread(NULL, 0, results_thread, NULL, 0, NULL) : NULL;
         if (th) { CloseHandle(th); running = 1; }
-        fprintf(stderr, "[results] %s%s hears of this game's matches%s\n", lobby_fixed ? "the lobby " : "the official lobby it plays on",
+        fprintf(stderr, "[results] %s%s hears of this game's matches%s\n", lobby_fixed ? "the lobby " : "the lobby it plays on",
                 lobby_fixed ? v : "", running ? "" : " (no thread: nothing sent)");
     }
     InitOnceComplete(&once, 0, NULL);

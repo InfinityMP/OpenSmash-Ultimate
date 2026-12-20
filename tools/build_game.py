@@ -1550,26 +1550,6 @@ def plugins_first(jobs=None):
         return False
 
 
-RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?")
-
-
-def prebuilt_runtime_first(dll, env=os.environ):
-    """(Windows, --game-dll, a release install: the launcher names its tag in OPENSMASH_RELEASE_TAG) Tell
-    tools/recomp.py the release whose prebuilt runtime to take when only the runtime is to be made again
-    (SSBU_PREBUILT_RUNTIME): the game library stays, the release's runtime is put in place, nothing is compiled.
-    The installer put that runtime over the one built here after every build anyway (tools/runtime_fetch.py).
-    SSBU_PREBUILT_RUNTIME=0: the runtime is compiled here first, as before. Returns the tag, or None."""
-    if not dll or LINUX or MACOS:
-        return None
-    if env.get("SSBU_PREBUILT_RUNTIME", "").strip():   # (0: off; a tag: that one)
-        return None if env["SSBU_PREBUILT_RUNTIME"].strip() == "0" else env["SSBU_PREBUILT_RUNTIME"].strip()
-    tag = env.get("OPENSMASH_RELEASE_TAG", "").strip()
-    if not RELEASE_TAG.fullmatch(tag):
-        return None
-    env["SSBU_PREBUILT_RUNTIME"] = tag
-    return tag
-
-
 def build(a):
     log("[1/9] Check the tools")
     compiler = check_tools()   # (a CompilerDownload when there is no compiler yet: it downloads during steps 3-8)
@@ -1731,7 +1711,6 @@ def build(a):
         compiler.finish()
     if a.prepare_only:
         log("  not now (--prepare-only): everything the build needs is ready")
-        online_files(log)   # (issue #389: a prepare-only run, an update's, left them out)
         return
     dll = getattr(a, "game_dll", False)
     if build_is_current(dll):
@@ -1762,7 +1741,6 @@ def build(a):
                 log("  (no SDL3 in deps\\SDL3: Xbox controllers and the keyboard only - setup guide's SDL3 step)")
             log("  the first build takes from 30 minutes to a few hours, later ones minutes unless the compiler, its flags or "
                 "runtime/recomp.h changed; if it stops, run this again to carry on")
-            prebuilt_runtime_first(dll)
             run([sys.executable, os.path.join("tools", "recomp.py"), "all", os.path.join("dump", "exefs"),
                  "--out", "build", "--jobs", str(jobs), *(["--gen-jobs", str(gen_jobs)] if gen_jobs != jobs else []),
                  *(["--game-dll"] if dll else [])],
@@ -1786,21 +1764,12 @@ def build(a):
                 log(f"  {freed / 2**30:.1f} GB freed")
         except Exception as e:
             log(f"  (nothing trimmed: {e})")
-    # (Discord's files: tools/online_files.py)
-    online_files(log)
     if LINUX:
         log(f"\nDone: {exe} is ready. Start the game with ./play-ssbu.sh, or OpenSmash in your applications menu.")
     elif MACOS:
         log(f"\nDone: {exe} is ready. Start the game with Play SSBU.command, or Play SSBU in ~/Applications (Spotlight finds it).")
     else:
         log("\nDone: build\\ssbu.exe is ready. Start the game with OpenSmash.exe.")
-
-
-def online_files(log):
-    """Discord's files (runtime/net_discord.c: sign-in and Rich Presence; off Windows the id alone, for the web launcher's
-    sign-in), beside the program: tools/online_files.py, which the updates and the launchers' Play run too. Never fatal."""
-    import online_files as of
-    of.ensure(os.path.dirname(EXE), log=log)
 
 
 def build_linux_program(jobs, dll=False, gen_jobs=None):

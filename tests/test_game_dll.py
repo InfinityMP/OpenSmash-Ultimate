@@ -342,50 +342,6 @@ class WindowsLink(made_up.Folder):
         self.link(True)
         self.assertEqual(len(self.libraries), 1)
 
-    def test_the_prebuilt_runtime_first(self):
-        """(SSBU_PREBUILT_RUNTIME=<tag>, build_game.py's for a release install) Only the runtime changed: the release's
-        prebuilt runtime is put in place (tools/runtime_fetch.py) and nothing is compiled or linked. When it can't be,
-        or when the library has to be made again, the build is what it was."""
-        import runtime_fetch
-        self.link(True)
-        made_up.write(self.runtime / 'host.c', '#include "host.h"\nint host = 3;\n')
-        fetched = []
-
-        def fetch(tag, build=None, **_kw):
-            fetched.append((tag, build))
-            Path(build, 'ssbu.exe').write_bytes(b'MZ prebuilt')
-        with mock.patch.dict(os.environ, {'SSBU_PREBUILT_RUNTIME': 'v9.9.9'}), mock.patch.object(runtime_fetch, 'fetch', fetch):
-            ok, runs = self.link(True)
-        self.assertTrue(ok, self.said)
-        self.assertEqual((runs, self.linked, self.libraries), ([], [], []))
-        self.assertEqual(fetched, [('v9.9.9', str(self.dir / 'build'))])
-        self.assertEqual(self.exe.read_bytes(), b'MZ prebuilt')
-        self.assertIn("v9.9.9's prebuilt runtime is in place: nothing else compiled or linked", self.said)
-
-        def refused(tag, build=None, **_kw):
-            raise runtime_fetch.Error('offline')
-        with mock.patch.dict(os.environ, {'SSBU_PREBUILT_RUNTIME': 'v9.9.9'}), mock.patch.object(runtime_fetch, 'fetch', refused):
-            ok, runs = self.link(True)
-        self.assertTrue(ok, self.said)
-        self.assertEqual(runs, ['host.c /O2'])
-        self.assertIn('the prebuilt runtime of v9.9.9 could not be put in place (offline): the runtime is compiled here', self.said)
-        for env in ({'SSBU_PREBUILT_RUNTIME': '0'}, {}):
-            made_up.write(self.runtime / 'host.c', f'#include "host.h"\nint host = {len(env) + 4};\n')
-            with mock.patch.dict(os.environ, env), mock.patch.object(runtime_fetch, 'fetch', fetch):
-                self.assertEqual(self.link(True)[1], ['host.c /O2'])
-        made_up.write(self.module / 'g0000.obj', 'object compiled again\n')   # (the library is to be linked again)
-        with mock.patch.dict(os.environ, {'SSBU_PREBUILT_RUNTIME': 'v9.9.9'}), mock.patch.object(runtime_fetch, 'fetch', fetch):
-            self.link(True)
-        self.assertEqual(len(fetched), 1)
-        self.assertEqual(len(self.libraries), 1)
-        # a runtime header changed: the library's two own objects compile again, to the same bytes, and it still stays
-        made_up.write(self.runtime / 'host.h', '#pragma once\n#include "module.h"\n/* changed */\n')
-        with mock.patch.dict(os.environ, {'SSBU_PREBUILT_RUNTIME': 'v9.9.9'}), mock.patch.object(runtime_fetch, 'fetch', fetch):
-            ok, runs = self.link(True)
-        self.assertTrue(ok, self.said)
-        self.assertEqual((runs, self.linked, self.libraries), (['game_tables.c /O1', 'nro_table.c /O1'], [], []))
-        self.assertEqual(len(fetched), 2)
-
     def test_back_and_forth(self):
         """Without the switch the build is what it was: the runtime compiled again (its command changed), the game's
         objects and the NROs' list linked into the program with the stub originals, and no library left beside it."""
