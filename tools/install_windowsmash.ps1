@@ -9,7 +9,7 @@ it must take [switch]$UpdateOnly and [switch]$PythonOnly and be for $RepoName = 
 installer it starts takes every one of those switches. A copy that got this file alone (one updated by such a
 launcher) gets install_opensmash.ps1 from GitHub first.
 #>
-$RepoOwner = 'OpenSmash-Ultimate'
+$RepoOwner = 'InfinityMP'
 $RepoName = 'OpenSmash-Ultimate'
 $target = Join-Path $PSScriptRoot 'install_opensmash.ps1'
 

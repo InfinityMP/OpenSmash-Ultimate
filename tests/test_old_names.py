@@ -37,7 +37,7 @@ class OldNames(unittest.TestCase):
         self.assertIn('[switch]$PythonOnly', text)                  # (OpenSmash.Avalonia v0.4.1: Python)
         self.assertIn("$RepoName = 'OpenSmash-Ultimate'", text)     # (v0.4: an old copy's installer replaced)
         new = (ROOT / 'tools' / 'install_opensmash.ps1').read_text(encoding='utf-8-sig')
-        for switch in ('UpdateOnly', 'BuildAfterUpdate', 'PythonOnly', 'LauncherOnly', 'NoWizard', 'NoUpdate'):
+        for switch in ('UpdateOnly', 'BuildAfterUpdate', 'PythonOnly', 'NoWizard', 'NoUpdate'):
             self.assertRegex(new, r'\[switch\]\s*\$' + switch + r'\b')
 
     @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell')

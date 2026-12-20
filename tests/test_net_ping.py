@@ -136,20 +136,5 @@ class NetPingWiring(unittest.TestCase):
         net = read('runtime/hle_rb_net.c')
         self.assertIn('b[7] = (uint8_t)(h->delay_how == 1 || h->delay_how == 2 ? h->delay_how : 0);', net)
 
-    def test_launchers(self):
-        """The Online page of both launchers has the row; it writes display.ini's net_ping, default 1 as the game's."""
-        self.assertIn('("display.ini", "", "net_ping", "1")', read('OpenSmash.Launcher/SettingDefaults.cs'))
-        for rel in ('OpenSmash.Launcher/LauncherForm.cs', 'OpenSmash.Avalonia/Visuals/SettingsDefinitions.cs'):
-            text = read(rel)
-            online = re.search(r'Name = "Online", SettingKeys = new\[\] \{([^}]*)\}', text).group(1)
-            self.assertIn('"net_ping"', online, rel)
-            self.assertIn('new Setting { Key = "net_ping"', text, rel)
-            lists = re.findall(r'foreach \(string key in new\[\] \{([^}]*)\}\)', text)
-            display_lists = [l for l in lists if '"overlay"' in l]
-            self.assertEqual(len(display_lists), 2, rel)   # (read and written with display.ini's other keys)
-            for l in display_lists:
-                self.assertIn('"net_ping"', l, rel)
-
-
 if __name__ == '__main__':
     unittest.main()

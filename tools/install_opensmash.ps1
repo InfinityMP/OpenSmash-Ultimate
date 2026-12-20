@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Sets OpenSmash up on this PC in one go: what "OpenSmash.exe" runs.
+Sets OpenSmash up on this PC in one go: what Infinity Launcher's setup runs (tools\recomplauncher_prepare.ps1).
 
 .DESCRIPTION
 Steps, each skipped when it is already done, so running it again carries on where it stopped:
@@ -41,7 +41,7 @@ Steps, each skipped when it is already done, so running it again carries on wher
                name (online_name.txt), so the first start asks nothing. The firmware is optional,
                for your console's own fonts: left empty, the game uses the open fonts of
                third_party\fonts_open (no Chinese, Japanese or Korean text).
-  8. extras    a desktop shortcut to OpenSmash.exe and, if ticked, a Windows Firewall rule for
+  8. firewall  if ticked, a Windows Firewall rule for
                build\ssbu.exe (asks for administrator rights once).
   9. build     tools\build_game.py with those folders: the game's program, fonts, data, DLC,
                fighters, then the build itself (30 minutes to a few hours; minutes after an update).
@@ -85,10 +85,7 @@ Only step 3: OpenSmash's own Python (deps\venv) and its packages, then stop. The
 for an install from before deps\venv, one whose venv no longer runs, and after an update.
 .PARAMETER BuildAfterUpdate
 Check build prerequisites and incrementally rebuild the game from the folders saved by the last build.
-Does not update source files, open the setup wizard, or rebuild the launcher.
-.PARAMETER LauncherOnly
-Only put the latest release's OpenSmash.exe here (checked against its published SHA-256), then stop. Used when
-rebuilding the launcher with the .NET SDK failed. Exit 0 when OpenSmash.exe is the release's afterwards.
+Does not update source files or open the setup wizard.
 .PARAMETER BuildTools
 For the compiler, install the Visual Studio Build Tools rather than download it into deps\.
 .PARAMETER Rebuild
@@ -116,7 +113,6 @@ param(
     [switch]$UpdateOnly,
     [switch]$PythonOnly,
     [switch]$BuildAfterUpdate,
-    [switch]$LauncherOnly,
     [switch]$BuildTools,
     [switch]$Rebuild,
     [switch]$AcceptLicense
@@ -168,7 +164,7 @@ $ZstdCheck = 'import sys, importlib.util as u; sys.exit(0 if u.find_spec(''zstan
 # tomllib is Python 3.11's; on 3.10 the tomli package (paramconfig.py reads mods' config_param.toml with it)
 $TomlCheck = 'import sys, importlib.util as u; sys.exit(0 if sys.version_info >= (3, 11) or u.find_spec(''tomli'') else 1)'
 # where updates come from: this repository's branch
-$RepoOwner = 'OpenSmash-Ultimate'
+$RepoOwner = 'InfinityMP'   # (this fork: never OpenSmash's own, which plays on OpenSmash's servers)
 $RepoName = 'OpenSmash-Ultimate'
 # How this installer updates a copy, as a number the launcher reads (LauncherForm.InstallerIsOutdated): one below its
 # MinInstallerRevision is replaced by the update's own before it runs. 1 (0.5.10): tests\ is left out of the update.
@@ -176,10 +172,6 @@ $RepoName = 'OpenSmash-Ultimate'
 # only warns, and a deps\update.lock no running update holds is not waited for.
 $InstallerRevision = 2
 $UpdateBranch = 'main'
-# OpenSmash.exe built from main (.github/workflows/launcher-main.yml), with OpenSmash.exe.sha256 beside it: the
-# launcher a copy that follows main takes when it cannot rebuild its own (no .NET SDK). Without it such a copy kept the
-# v0.4.1 launcher, which has no account sign-in, while main's game needs a lobby ticket online (#510).
-$MainLauncherTag = 'launcher-main'
 # Update channel (issue #329): by default a copy follows the newest versioned release (releases/latest); following main
 # commit by commit is opt-in, for testers: OPENSMASH_UPDATE_CHANNEL=main or the word main in tools\update_channel.txt.
 # With no release published yet, main is followed as before.
@@ -262,15 +254,6 @@ function Resolve-ForeignCommit {
     return $Commit
 }
 
-function Read-PublishedSha256 {
-    <# The SHA-256 a release's "<hash>  OpenSmash.exe" file names, in lower case, or $null. #>
-    param([string]$Text)
-    if (-not $Text) { return $null }
-    $m = [regex]::Match($Text, '^\s*([0-9a-fA-F]{64})(?![0-9a-fA-F])')
-    if ($m.Success) { return $m.Groups[1].Value.ToLower() }
-    return $null
-}
-
 function Get-UpdateDecision {
     <# What to do, from GitHub's comparison of this copy's commit (the base) with the branch (the head). #>
     param([string]$Status)
@@ -299,7 +282,7 @@ function Get-RemovedPaths {
 }
 
 function Get-LobbyLine {
-    <# The line of an online_server.txt that OpenSmash.exe reads (the first that is not empty or a
+    <# The line of an online_server.txt that the game reads (the first that is not empty or a
        comment): @{Address; Code; Index}, or $null. #>
     param([string[]]$Lines)
     for ($i = 0; $i -lt $Lines.Count; $i++) {
@@ -1558,7 +1541,7 @@ function Step-PortableCompiler {
     $how = Install-PortableCompiler
     if ($how -eq 'declined') {
         throw ("Microsoft's license terms were not accepted, so the C runtime and the Windows SDK, which the game is built with, " +
-               "cannot be downloaded. The Visual Studio Build Tools come under the same terms. Run OpenSmash.exe again to " +
+               "cannot be downloaded. The Visual Studio Build Tools come under the same terms. Run the setup again to " +
                "accept them, or install Visual Studio yourself (setup guide step 4).")
     }
     if ($how -eq 'done') {
@@ -1618,7 +1601,7 @@ function Step-Compiler {
     $check = Test-Compiler
     if (-not $check.Ok) {
         throw ("The compiler still does not work after the install:`n" + $check.Output +
-               "`nA restart may be needed. After it, run OpenSmash.exe again.")
+               "`nA restart may be needed. After it, run the setup again.")
     }
     foreach ($line in ($check.Output -split "`n")) { if ($line -match 'clang-cl|toolchain') { Write-Info $line.Trim() } }
 }
@@ -1841,7 +1824,7 @@ function Show-Wizard {
     }
 
     $note = New-Object Windows.Forms.Label
-    $note.Text = 'Then the game is built, which takes 30 minutes to a few hours. If it stops, run OpenSmash.exe again: it carries on where it stopped.'
+    $note.Text = 'Then the game is built, which takes 30 minutes to a few hours. If it stops, run the setup again: it carries on where it stopped.'
     $note.Location = New-Object Drawing.Point(16, ($y + 4))
     $note.Size = New-Object Drawing.Size(728, 40)
     $form.Controls.Add($note)
@@ -1986,7 +1969,7 @@ function Step-GameFiles {
     $answers = $null
     if (-not $NoWizard) {
         try { $answers = Show-Wizard $detected $default } catch { Write-Warn "the setup window could not open ($($_.Exception.Message)); asking here instead"; $NoWizard = $true }
-        if (-not $NoWizard -and -not $answers) { throw 'Cancelled. Run OpenSmash.exe again when you are ready.' }
+        if (-not $NoWizard -and -not $answers) { throw 'Cancelled. Run the setup again when you are ready.' }
     }
     if ($NoWizard) { $answers = Read-Answers $detected $default }
     if (($answers.OnlineName -and $answers.OnlineName -ne $default) -or -not (Test-Path -LiteralPath $nameFile)) {
@@ -2013,40 +1996,9 @@ function Test-FirewallRule {
 
 function Step-Extras {
     param([hashtable]$Answers)
-    Write-Step '[8/10] Shortcut and firewall'
-    # OpenSmash-Launcher (the launcher) and OpenSmash-Ultimate (--play: the game without the launcher), both with
-    # OpenSmash's icon; an older OpenSmash / Play SSBU shortcut on the desktop to this folder's exe is replaced.
-    $desk = Get-DesktopFolder
-    $launcher = Join-Path $Root 'OpenSmash.exe'
-    $shortcuts = @(
-        @{ Name = 'OpenSmash-Launcher.lnk'; Args = ''; What = 'OpenSmash launcher: play, settings and mods' },
-        @{ Name = 'OpenSmash-Ultimate.lnk'; Args = '--play'; What = 'Super Smash Bros. Ultimate (OpenSmash), without the launcher' }
-    )
-    if (-not $Answers.Shortcut) {
-        Write-Info 'shortcut: not wanted'
-    } elseif ($DryRun) {
-        Write-Would "put OpenSmash-Launcher and OpenSmash-Ultimate on the desktop, pointing at OpenSmash.exe"
-    } else {
-        $ws = New-Object -ComObject WScript.Shell
-        foreach ($old in @('OpenSmash.lnk', 'Play SSBU.lnk')) {
-            $p = Join-Path $desk $old
-            try {
-                if ((Test-Path -LiteralPath $p) -and ($ws.CreateShortcut($p).TargetPath -ieq $launcher)) { Remove-Item -LiteralPath $p -Force }
-            } catch { }
-        }
-        foreach ($sc in $shortcuts) {
-            $lnk = Join-Path $desk $sc.Name
-            if (Test-Path -LiteralPath $lnk) { Write-Info "shortcut: already on the desktop ($($sc.Name))"; continue }
-            $s = $ws.CreateShortcut($lnk)
-            $s.TargetPath = $launcher
-            $s.Arguments = $sc.Args
-            $s.WorkingDirectory = $Root
-            $s.IconLocation = $launcher + ',0'
-            $s.Description = $sc.What
-            $s.Save()
-            Write-Info "shortcut: $lnk"
-        }
-    }
+    Write-Step '[8/10] Firewall'
+    # (no desktop shortcut: OpenSmash's launcher, which the shortcuts started, is not in this fork; Infinity Launcher
+    # starts the game, signed in. $Answers.Shortcut is still asked by older callers and does nothing.)
     $exe = Join-Path $Root 'build\ssbu.exe'
     if (-not $Answers.Firewall) {
         Write-Info 'firewall rule: not wanted (Windows will ask the first time the game goes online)'
@@ -2108,7 +2060,7 @@ function Step-Build {
     }
     if ($SkipBuild) { Write-Info 'the program, fonts, data, DLC and fighters; not the build itself (-SkipBuild)' }
     else { Write-Info 'the program, fonts, data, DLC and fighters, then the build: 30 minutes to a few hours' }
-    if ((Invoke-Python $build) -ne 0) { throw 'The build stopped (the message above says why). Fix that, then run OpenSmash.exe again: it carries on where it stopped.' }
+    if ((Invoke-Python $build) -ne 0) { throw 'The build stopped (the message above says why). Fix that, then run the setup again: it carries on where it stopped.' }
     if ($SkipBuild) { return $false }
     # the community's Skyline plugins that mods need (ARCropolis, Smashline 2, One Slot Effects, nro_hook),
     # from their own releases (tools\std_plugins.py checks each), then built into the game with the mods' own
@@ -2212,85 +2164,6 @@ function Invoke-UpdateGameBuild {
 }
 
 # ---- step 10: shaders --------------------------------------------------------------------------------------------
-function Update-LauncherExe {
-    <# OpenSmash.exe never replaced itself: v0.3.0-alpha.1 and alpha.2 have no updater, alpha.3 and later fetch the
-       source only, and only a PC with the .NET SDK rebuilds one. So, on a copy that follows the versioned releases,
-       an OpenSmash.exe that is not the latest release's is swapped for it here, checked against the SHA-256 published
-       beside it. A running exe can be renamed but not overwritten: the old one becomes OpenSmash.exe.old (deleted on
-       the next run) and the new one is used from the next start. A copy that follows main gets main's build the same
-       way ($MainLauncherTag), so it gets the launcher main's game needs (the account sign-in, #510) without the SDK.
-       $true when it was swapped; $Script:LauncherIsRelease says whether OpenSmash.exe is the published one afterwards
-       (swapped or already), for -LauncherOnly. #>
-    $Script:LauncherIsRelease = $false
-    $exe = Join-Path $Root 'OpenSmash.exe'
-    $old = "$exe.old"
-    if (Test-Path -LiteralPath $old) {
-        # the one swapped out last time: deleted once it no longer runs; put back if a swap stopped half-way
-        try {
-            if (Test-Path -LiteralPath $exe -PathType Leaf) { Remove-Item -LiteralPath $old -Force }
-            else { Move-Item -LiteralPath $old -Destination $exe }
-        } catch { }
-    }
-    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $false }
-    if (Test-Path -LiteralPath (Join-Path $Root '.git')) { return $false }   # (a checkout builds its own: tools\build_launcher.ps1)
-    # A launcher that rebuilds itself after an update (this one, on a PC with the .NET SDK) says so: it is left to that.
-    # Older launchers never rebuild, so without the word the release's is put here, SDK or not.
-    if ($env:OPENSMASH_LAUNCHER_REBUILDS -eq '1') { return $false }
-    $tag = Get-UpdateRef
-    if (-not $tag) { Write-Warn "launcher: GitHub did not say which release is the latest ($($Script:UpdateRefProblem)); this one stays"; return $false }
-    # following main (or no release yet): main's own build, published as the prerelease $MainLauncherTag
-    $label = $tag
-    if ($tag -eq $UpdateBranch) { $tag = $MainLauncherTag; $label = $UpdateBranch }
-    $base = "https://github.com/$RepoOwner/$RepoName/releases/download/$([uri]::EscapeDataString($tag))"
-    $tmp = "$exe.download"
-    try {
-        $sum = Read-PublishedSha256 (Get-Text "$base/OpenSmash.exe.sha256")
-        if (-not $sum) { Write-Warn "launcher: $tag publishes no OpenSmash.exe checksum; this one stays"; return $false }
-        if ((Get-Sha256 $exe) -eq $sum) { Write-Info "launcher: OpenSmash.exe is $($label)'s"; $Script:LauncherIsRelease = $true; return $false }
-        if ($DryRun) { Write-Would "replace OpenSmash.exe with $($label)'s"; return $false }
-        Invoke-Download "$base/OpenSmash.exe" $tmp "the OpenSmash launcher of $label"
-        if (-not (Test-FileSha256 $tmp $sum)) { throw 'its SHA-256 differs from the published one' }
-        Move-Item -LiteralPath $exe -Destination $old -Force
-        try { Move-Item -LiteralPath $tmp -Destination $exe -Force }
-        catch { Move-Item -LiteralPath $old -Destination $exe -Force; throw }
-        Write-Info "launcher: OpenSmash.exe is now $($label)'s. Close OpenSmash and open it again to use it."
-        $Script:LauncherIsRelease = $true
-        return $true
-    } catch {
-        Write-Warn "launcher: OpenSmash.exe could not be updated ($($_.Exception.Message)); the one here stays"
-        if (Test-Path -LiteralPath $tmp) { try { Remove-Item -LiteralPath $tmp -Force } catch { } }
-        return $false
-    }
-}
-
-function Step-Launcher {
-    # The OpenSmash launcher (OpenSmash.exe): the one window for playing, settings and mods. Built here when the
-    # .NET 8 SDK is on this PC (tools\build_launcher.ps1); otherwise taken from the organisation's latest release,
-    # checked against the SHA-256 published beside it. Without either, OpenSmash.exe keeps its own window.
-    $exe = Join-Path $Root 'OpenSmash.exe'
-    if (Test-Path -LiteralPath $exe) {
-        if (-not (Update-LauncherExe)) { Write-Info 'launcher: OpenSmash.exe is here' }
-        return
-    }
-    if ($DryRun) { Write-Would 'build or download OpenSmash.exe (the launcher)'; return }
-    if (Get-Command dotnet -ErrorAction SilentlyContinue) {
-        try { & (Join-Path $Root 'tools\build_launcher.ps1'); if (Test-Path -LiteralPath $exe) { Write-Info 'launcher: OpenSmash.exe built'; return } }
-        catch { Write-Warn "launcher: the build stopped ($($_.Exception.Message)); trying the release" }
-    }
-    $base = 'https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/releases/latest/download'
-    try {
-        $sum = ((Get-Text "$base/OpenSmash.exe.sha256") -split '\s+')[0].Trim().ToLower()
-        if ($sum -notmatch '^[0-9a-f]{64}$') { throw 'no checksum published' }
-        $tmp = "$exe.download"
-        Invoke-Download "$base/OpenSmash.exe" $tmp 'the OpenSmash launcher'
-        if (-not (Test-FileSha256 $tmp $sum)) { Remove-Item -LiteralPath $tmp -Force; throw "its SHA-256 differs from the published one" }
-        Move-Item -LiteralPath $tmp -Destination $exe -Force
-        Write-Info 'launcher: OpenSmash.exe downloaded and checked'
-    } catch {
-        Write-Warn "launcher: not available ($($_.Exception.Message)); OpenSmash.exe opens its own window instead (tools\build_launcher.ps1 builds OpenSmash.exe with the .NET 8 SDK)"
-    }
-}
-
 function Step-Shaders {
     param([hashtable]$Answers, [bool]$Built)
     Write-Step '[10/10] Shaders'
@@ -2327,21 +2200,10 @@ function Main {
             Invoke-UpdateGameBuild
             return 0
         }
-        if ($LauncherOnly) {
-            # A launcher rebuild that failed (no or a broken .NET SDK, "dotnet publish failed"): the release's OpenSmash.exe
-            # instead, as for a PC without the SDK. 0 when OpenSmash.exe is the release's now (swapped or already was).
-            $env:OPENSMASH_LAUNCHER_REBUILDS = ''
-            [void](Update-LauncherExe)
-            if ($Script:LauncherIsRelease) { return 0 }
-            return 1
-        }
         $updated = Step-Update
         if ($UpdateOnly) {
-            # the launcher only asked for the files: do not run the rest of setup.
-            $swapped = Update-LauncherExe
-            if ($updated) { Write-Host 'Updated.' -ForegroundColor Green }
-            elseif (-not $swapped) { Write-Host 'Nothing to update.' }
-            if ($swapped) { Write-Host 'The launcher was updated too: close OpenSmash and open it again.' -ForegroundColor Green }
+            # only the files were asked for: do not run the rest of setup.
+            if ($updated) { Write-Host 'Updated.' -ForegroundColor Green } else { Write-Host 'Nothing to update.' }
             return 0
         }
         if ($updated) {
@@ -2363,21 +2225,14 @@ function Main {
         Step-Extras $answers
         $built = Step-Build $answers
         if ($built) { Step-StaleShaders }
-        # the launcher before the shaders (an hour or more on some PCs): the game can be played while they compile,
-        # and the launcher can go on with them later (Prepare Shaders). OPENSMASH_SHADERS_FIRST=1: the old order.
-        $shadersFirst = [string]$env:OPENSMASH_SHADERS_FIRST -eq '1'
-        if (-not $shadersFirst) {
-            Step-Launcher
-            if ($built -and $answers.Shaders -and -not $DryRun) {
-                Write-Host ''
-                Write-Host 'The game is ready: it can be played from now on (OpenSmash.exe). The shaders below only make its first matches smoother; closing this window keeps what is compiled.' -ForegroundColor Green
-            }
+        if ($built -and $answers.Shaders -and -not $DryRun) {
+            Write-Host ''
+            Write-Host 'The game is ready: it can be played from now on (from Infinity Launcher). The shaders below only make its first matches smoother; closing this window keeps what is compiled.' -ForegroundColor Green
         }
         Step-Shaders $answers $built
-        if ($shadersFirst) { Step-Launcher }
         Write-Host ''
         if ($built) {
-            Write-Host 'Done. Start the game with OpenSmash.exe, or the shortcut on the desktop.' -ForegroundColor Green
+            Write-Host 'Done. Start the game from Infinity Launcher.' -ForegroundColor Green
         } else {
             Write-Host 'Setup done.' -ForegroundColor Green
         }

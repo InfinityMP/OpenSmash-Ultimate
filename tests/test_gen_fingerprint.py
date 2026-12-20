@@ -175,8 +175,8 @@ class UpdateGate(unittest.TestCase):
 
     def test_not_built(self):
         on = self.load('1').NOT_BUILT
-        for rel in ('tools/source_version.txt', 'tools/release/make_release.py', 'tools/launcher_fetch.py',
-                    'tools/runtime_fetch.py', 'tools/build_avalonia.py', 'tools/rebuild_avalonia_after_update.ps1'):
+        for rel in ('tools/source_version.txt', 'tools/release/make_release.py', 'tools/runtime_fetch.py',
+                    'tools/make_recomplauncher_zip.py'):
             self.assertTrue(rel.startswith(on), rel)
             self.assertTrue((ROOT / rel).exists(), rel)
         for rel in ['tools/' + n for n in modcache.GENERATOR] + ['tools/cc.py', 'tools/hooks.txt', 'tools/game_dll.py',

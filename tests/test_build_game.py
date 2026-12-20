@@ -655,8 +655,6 @@ class UnattendedFolderTests(unittest.TestCase):
             with mock.patch('sys.stdout', new_callable=io.StringIO) as out, self.assertRaises(self.ns['Failed']):
                 self.ask(key, saved)
             self.assertIn(f'__OPENSMASH_NEED_FOLDER__ {key}\n', out.getvalue())
-        launcher = (ROOT / 'OpenSmash.Launcher/LauncherForm.cs').read_text(encoding='utf-8')
-        self.assertIn('__OPENSMASH_NEED_FOLDER__ (game|keys)', launcher)
         installer = (ROOT / 'tools/install_opensmash.ps1').read_text(encoding='utf-8')
         start = installer.index('function Get-UpdateBuildAnswers')
         self.assertIn('if ($Keys) { $folders.Keys = $Keys }', installer[start:start + 1500])
@@ -677,9 +675,6 @@ class UnattendedFolderTests(unittest.TestCase):
         self.assertTrue(self.ns['NO_INPUT'])
         script = (ROOT / 'tools/rebuild-all.ps1').read_text(encoding='utf-8')
         self.assertIn('"--no-input"', script)
-        launcher = (ROOT / 'OpenSmash.Launcher/LauncherForm.cs').read_text(encoding='utf-8')
-        start = launcher.index('void StartMaintenanceBuild()')
-        self.assertIn('RedirectStandardInput = true', launcher[start:start + 3000])
 
 
 class CompilerDownloadTests(unittest.TestCase):

@@ -18,7 +18,6 @@ _VERSION, SAVE_SIZE, FLAGS, MILESTONES, REACHED = ORIGINAL['LAYOUTS'][BUILD_ID]
 FIGHTER_MILESTONES = ORIGINAL['FIGHTER_MILESTONES']
 OLD_RECORDS = 0x54FEA8      # (where the tools before 0.6.0 put a record per fighter: 6 milestones early)
 OLD_DARK_SAMUS = OLD_RECORDS + 8 * 4
-CORE = (WORK.parent / 'OpenSmash.Core/CompleteSave.cs').read_text(encoding='utf-8')
 
 
 def old_tool(data):
@@ -63,10 +62,7 @@ def write_save(tree):
 
 class SameLayoutAsCompleteSave(unittest.TestCase):
     def test_offsets(self):
-        # (the tools and the launcher's complete save write the same tables)
-        for name, value in (('Flags', FLAGS), ('Milestones', MILESTONES), ('MilestonesReached', REACHED), ('OldDarkSamus', OLD_DARK_SAMUS)):
-            self.assertRegex(CORE, r'\b%s = 0x%X\b' % (name, value))
-        self.assertIn('new[] { 0 }.Concat(Enumerable.Range(2, 64))', CORE)
+        # (OpenSmash's launcher wrote the same tables, OpenSmash.Core/CompleteSave.cs: not in this fork)
         self.assertEqual(FIGHTER_MILESTONES, [0] + list(range(2, 66)))
 
 

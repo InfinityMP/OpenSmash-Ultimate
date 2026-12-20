@@ -11,26 +11,22 @@ It is the merge of [WindowSmash](https://github.com/OpenSmash-Ultimate/WindowSma
 
 ## Online
 
-Play online from the launcher or the game's own menus. The **[website](https://denkishi.github.io/opensmash-site/)** shows who is playing right now, the open rooms and arenas, and the GSP leaderboard, overall and per fighter.
+This is InfinityMP's fork, **SmashMP**: online play is on the [Infinity](https://infinitymp.dev) network, signed in with your Infinity account, through InfinityMP's own server ([OpenSmashMP](https://github.com/InfinityMP/OpenSmashMP)). OpenSmash's own servers, accounts and launchers are not in it.
 
-- **A server near you.** Official lobby servers by region (EU, NA East and South America; **Auto** picks the one that answers soonest). They relay every match, so no player's internet address reaches another player, and they take signed-in players: sign in once in the launcher (Discord, or e-mail and password). Epic Online Services is still there for those who choose it (`eos` in `online_server.txt`).
+- **Quickplay and Battle Arenas** on the Infinity lobby, which relays every match, so no player's internet address reaches another player.
 - **Rollback netplay** for fights, with no router setup.
-- **GSP ranked** matches and a public leaderboard. Sign in with Discord on the website to see your own GSP and rank and to choose whether your name is shown.
-- **Discord Rich Presence** with Join: friends can see what you play and join your room.
-- Details and troubleshooting: [Multiplayer guide](docs/MULTIPLAYER.md).
+- **Points** for matches both players' games agree on, shown on Infinity.
+- Details and troubleshooting: [Multiplayer guide](docs/MULTIPLAYER.md) (written for OpenSmash; the Infinity parts are in OpenSmashMP's README).
 
 > [!IMPORTANT]
 > **This repository does not contain the game.** It holds no game files, keys, firmware or saves, and never will. You need your own copy of the game, dumped from your own Switch.
 
 ## Install
 
-1. Download **[OpenSmash.exe](https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/releases/latest/download/OpenSmash.exe)** from the latest [release](https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/releases) and run it. It does the rest.
-2. Choose where OpenSmash goes (about 60 GB free; not the Desktop or Documents) and click **Download and set up**. It downloads the project from GitHub into that folder, makes the **OpenSmash-Launcher** and **OpenSmash-Ultimate** shortcuts (desktop and Start menu), and opens the launcher there.
-3. In the installer window, check that it found your game files (game plus its 13.0.5 update), keys and optionally firmware; fix any folder with **Browse**. Click **Set up and build** and wait: 30 minutes to a few hours.
-4. Press **Play** in the launcher, or use the **OpenSmash-Ultimate** shortcut (the game without the launcher).
-5. To update, open **Settings -> Update** in the launcher. Mods are in the launcher's **Mods** view; online is in **Settings -> Online**.
+1. Install SmashMP from **Infinity Launcher**. It asks for your game folder (the game plus its 13.0.5 update) and your Switch's keys, then builds the game: 30 minutes to a few hours the first time.
+2. Press **Play** in Infinity Launcher. It signs you in with your Infinity account and starts `build\ssbu.exe`.
 
-The first start is faster than before.
+Without Infinity Launcher, `tools\install_opensmash.ps1` sets the folder up and builds the game the same way; the game then plays offline.
 
 You need your own copy of the game, version 13.0.5, dumped from your own Switch, and a 64-bit Windows 10 or 11 PC; AVX2 is recommended, SSE4.2 works too. Linux and macOS (Apple silicon) are experimental. The [installation guide](docs/INSTALL.md) explains each step; [docs/BUILDING.md](docs/BUILDING.md) is the step-by-step setup and building from source.
 

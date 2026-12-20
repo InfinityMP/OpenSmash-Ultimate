@@ -807,94 +807,6 @@ class InstallerDecisionTests(unittest.TestCase):
                  f"other = (Resolve-ForeignCommit '{other}') }}")
         self.assertEqual(got, {'ws': shared, 'upper': shared, 'other': other})
 
-    def test_published_sha256(self):
-        h = '100e41cb62feabba16563990abbea1e1112def73a8098fa604b9b3369165c218'
-        got = ps(f"@{{ a = (Read-PublishedSha256 '{h.upper()}  OpenSmash.exe'); b = (Read-PublishedSha256 '{h}'); "
-                 f"c = (Read-PublishedSha256 'Not Found'); d = (Read-PublishedSha256 '{h}0  x') }}")
-        self.assertEqual(got, {'a': h, 'b': h, 'c': None, 'd': None})
-
-    def test_launcher_exe_refresh(self):
-        # An OpenSmash.exe that is not the latest release's is swapped for it (the old one kept as .old); the release's
-        # own, a copy following main, and a git checkout are left alone. Downloads are made up.
-        new = b'MZ new launcher'
-        new_hash = __import__('hashlib').sha256(new).hexdigest()
-        with tempfile.TemporaryDirectory() as root:
-            def run(ref, exe, git=False, text=None, download=b'MZ new launcher', old_left=None, rebuilds=False):
-                for name in ('OpenSmash.exe', 'OpenSmash.exe.old', 'OpenSmash.exe.download'):
-                    if os.path.exists(os.path.join(root, name)):
-                        os.remove(os.path.join(root, name))
-                if exe is not None:
-                    Path(root, 'OpenSmash.exe').write_bytes(exe)
-                if old_left is not None:
-                    Path(root, 'OpenSmash.exe.old').write_bytes(old_left)
-                if git:
-                    os.makedirs(os.path.join(root, '.git'), exist_ok=True)
-                elif os.path.isdir(os.path.join(root, '.git')):
-                    os.rmdir(os.path.join(root, '.git'))
-                body = text if text is not None else f"'{new_hash}  OpenSmash.exe'"
-                mocks = (f"$Root = '{root}'; $Script:UpdateRef = '{ref}'; $env:OPENSMASH_LAUNCHER_REBUILDS = '{'1' if rebuilds else ''}'; "
-                         f"function Get-Text {{ param($Url) $Url | Out-File -Append -LiteralPath (Join-Path $Root 'urls.txt'); {body} }}; "
-                         f"function Invoke-Download {{ param($Url, $Dest, $What) [IO.File]::WriteAllText($Dest, '{download.decode()}') }}; ")
-                out = ps_text(mocks + "'swapped=' + (Update-LauncherExe)")
-                exe_path = Path(root, 'OpenSmash.exe')
-                self.assertFalse(os.path.exists(os.path.join(root, 'OpenSmash.exe.download')), out)   # never left behind
-                return (out, exe_path.read_bytes() if exe_path.exists() else None,
-                        os.path.exists(os.path.join(root, 'OpenSmash.exe.old')))
-            out, exe, old = run('v0.5.0', b'MZ old launcher')
-            self.assertIn('swapped=True', out)
-            self.assertIn("OpenSmash.exe is now v0.5.0's", out)
-            self.assertEqual(exe, new)
-            self.assertTrue(old)
-            self.assertIn('/releases/download/v0.5.0/OpenSmash.exe.sha256', Path(root, 'urls.txt').read_text('utf-16'))
-            out, exe, old = run('v0.5.0', new)
-            self.assertIn('swapped=False', out)
-            self.assertIn("OpenSmash.exe is v0.5.0's", out)
-            # following main: main's build, the prerelease launcher-main (.github/workflows/launcher-main.yml), so a copy
-            # on main without the .NET SDK does not keep a launcher that cannot sign in (#510)
-            Path(root, 'urls.txt').unlink()
-            out, exe, old = run('main', b'MZ old launcher')
-            self.assertIn('swapped=True', out)
-            self.assertIn("OpenSmash.exe is now main's", out)
-            self.assertEqual((exe, old), (new, True))
-            self.assertIn('/releases/download/launcher-main/OpenSmash.exe.sha256', Path(root, 'urls.txt').read_text('utf-16'))
-            out, exe, _ = run('main', new)
-            self.assertIn('swapped=False', out)
-            self.assertIn("OpenSmash.exe is main's", out)
-            out, exe, _ = run('main', b'MZ old launcher', download=b'MZ tampered')
-            self.assertIn('swapped=False', out)
-            self.assertEqual(exe, b'MZ old launcher')
-            out, exe, _ = run('main', b'MZ old launcher', rebuilds=True)   # a launcher with the SDK rebuilds its own
-            self.assertIn('swapped=False', out)
-            self.assertEqual(exe, b'MZ old launcher')
-            out, exe, _ = run('v0.5.0', b'MZ old launcher', git=True)
-            self.assertIn('swapped=False', out)
-            self.assertEqual(exe, b'MZ old launcher')
-            out, exe, _ = run('v0.5.0', b'MZ old launcher', rebuilds=True)   # the new launcher rebuilds it itself
-            self.assertIn('swapped=False', out)
-            self.assertEqual(exe, b'MZ old launcher')
-            # a download that is not what the checksum says, no network, no checksum: the old one stays, untouched
-            for kwargs in ({'download': b'MZ tampered'}, {'text': "throw 'no network'"}, {'text': "'Not Found'"}):
-                out, exe, old = run('v0.5.0', b'MZ old launcher', **kwargs)
-                self.assertIn('swapped=False', out, kwargs)
-                self.assertEqual(exe, b'MZ old launcher', kwargs)
-                self.assertFalse(old, kwargs)
-            # last time's swap: the .old is removed; a swap that stopped half-way (no OpenSmash.exe) gets it back
-            out, exe, old = run('v0.5.0', new, old_left=b'MZ old launcher')
-            self.assertEqual((exe, old), (new, False))
-            out, exe, old = run('v0.5.0', None, old_left=b'MZ old launcher', text="throw 'no network'")
-            self.assertEqual((exe, old), (b'MZ old launcher', False))
-
-    def test_main_launcher_tag_is_the_workflows(self):
-        # The tag the installer downloads main's OpenSmash.exe from is the one the workflow publishes, as a prerelease
-        # that never takes "latest" (the stable channel's releases/latest), with the checksum beside the exe.
-        tag = re.search(r"^\$MainLauncherTag = '([^']+)'", SCRIPT.read_text(encoding='utf-8'), re.M).group(1)
-        flow = (ROOT / '.github/workflows/launcher-main.yml').read_text(encoding='utf-8')
-        self.assertIn(f"$tag = '{tag}'", flow)
-        self.assertIn('--prerelease --latest=false', flow)
-        self.assertIn('OpenSmash.exe OpenSmash.exe.sha256 --clobber', flow)
-        self.assertIn('branches: [main]', flow)
-        self.assertNotRegex(tag, r'^v\d|^launcher-v')   # (release.yml's v* and launcher-release.yml's launcher-v* tags)
-
     def test_update_ref_never_main_by_mistake(self):
         # The release channel: the API's tag; its 404 (no release) is main; the API failing (no network, its hourly limit)
         # asks github.com's releases/latest page, and with no answer at all the ref is unknown ($null), never main: a
@@ -957,34 +869,6 @@ class InstallerDecisionTests(unittest.TestCase):
             self.assertIn('result=False', out)
             out = ps_text(base + "$env:SSBU_UPDATE_SAY_CURRENT = '0'; 'result=' + (Step-Update)")
             self.assertNotIn('__OPENSMASH_SOURCE__', out)
-
-    def test_launcher_only_fallback(self):
-        # -LauncherOnly (a launcher rebuild that failed): the release's OpenSmash.exe, whatever OPENSMASH_LAUNCHER_REBUILDS
-        # says; $Script:LauncherIsRelease tells the helper whether OpenSmash.exe is the release's afterwards.
-        new = b'MZ new launcher'
-        new_hash = __import__('hashlib').sha256(new).hexdigest()
-        with tempfile.TemporaryDirectory() as root:
-            def run(ref, exe):
-                Path(root, 'OpenSmash.exe').write_bytes(exe)
-                for name in ('OpenSmash.exe.old',):
-                    if os.path.exists(os.path.join(root, name)):
-                        os.remove(os.path.join(root, name))
-                mocks = (f"$Root = '{root}'; $Script:UpdateRef = {ref}; $env:OPENSMASH_LAUNCHER_REBUILDS = ''; "
-                         "function Get-LatestReleaseFromPage { @{ Tag = $null; NoRelease = $false } }; "
-                         "function Invoke-Api { @{ Ok = $false; NotFound = $false; Error = 'HTTP 403' } }; "
-                         f"function Get-Text {{ '{new_hash}  OpenSmash.exe' }}; "
-                         f"function Invoke-Download {{ param($Url, $Dest, $What) [IO.File]::WriteAllText($Dest, '{new.decode()}') }}; ")
-                return ps_text(mocks + "[void](Update-LauncherExe); 'release=' + $Script:LauncherIsRelease")
-            self.assertIn('release=True', run("'v0.4.1'", b'MZ old launcher'))   # swapped
-            self.assertIn('release=True', run("'v0.4.1'", new))                  # already the release's
-            self.assertIn('release=True', run("'main'", b'MZ old launcher'))     # following main: main's build
-            out = run('$null', b'MZ old launcher')                                 # GitHub not saying: nothing done
-            self.assertIn('release=False', out)
-            self.assertEqual(Path(root, 'OpenSmash.exe').read_bytes(), b'MZ old launcher')
-        text = SCRIPT.read_text(encoding='utf-8')
-        self.assertRegex(text, r"if \(\$LauncherOnly\) \{[^}]*OPENSMASH_LAUNCHER_REBUILDS = ''")
-        for helper in ('tools/rebuild_launcher_after_update.ps1', 'tools/rebuild-all.ps1'):
-            self.assertIn('-LauncherOnly', (ROOT / helper).read_text(encoding='utf-8'), helper)
 
     def test_sha256(self):
         with tempfile.TemporaryDirectory() as root:
@@ -1225,13 +1109,13 @@ class InstallerPatternTests(unittest.TestCase):
 
 
     def test_config_path_as_the_launcher(self):
-        """The installer finds online_name.txt by the launcher's rule (tests/test_launcher_ini.py runs that one)."""
+        """The installer finds online_name.txt in config/ by the game's rule."""
         def rule(text):
             body = text[text.index('function Get-ConfigPath'):]
             body = body[body.index('$inFolder ='):]
             return body[:body.index('\n}\n')].replace('\r', '')
         text = SCRIPT.read_text(encoding='utf-8')
-        self.assertEqual(rule(text), rule((ROOT / 'tools/launcher.ps1').read_text(encoding='utf-8')))
+        self.assertIn("$inFolder =", rule(text))   # (OpenSmash's tools\launcher.ps1 had the same rule: not in this fork)
         self.assertIn("$nameFile = Get-ConfigPath $Root 'online_name.txt'", text)
         self.assertNotRegex(text, r"Join-Path \$Root '(display\.ini|controllers\.ini|launcher\.ini|online_name\.txt|online_direct\.txt)'")
 

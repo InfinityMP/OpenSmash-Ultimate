@@ -157,10 +157,10 @@ class ContainerTests(unittest.TestCase):
         self.assertIn("not there any more", out)
 
     def test_every_script_that_starts_something_goes_on_in_it(self):
-        names = ["play-ssbu.sh", "opensmash-launcher.sh", "tools/linux/rebuild-all.sh", "OpenSmash.Avalonia/Layout/linux/play.sh"]
+        names = ["play-ssbu.sh", "tools/linux/rebuild-all.sh"]
         names += [f"launchers/{p.name}" for p in (ROOT / "launchers").glob("*.sh")]
         for name in names:
-            own = "tools/linux/play.sh" if "Layout" in name else name
+            own = name
             self.assertIn(f'container_run "$root" bash "$root/{own}" "$@"', (ROOT / name).read_text(encoding="utf-8"), name)
 
     def test_the_command_the_launcher_wraps(self):

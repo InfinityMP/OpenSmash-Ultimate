@@ -49,7 +49,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools"))   # (isa.py: what the game is compiled for)
 import isa  # noqa: E402
-REPO_OWNER, REPO_NAME, BRANCH = "OpenSmash-Ultimate", "OpenSmash-Ultimate", "main"
+REPO_OWNER, REPO_NAME, BRANCH = "InfinityMP", "OpenSmash-Ultimate", "main"   # (this fork: never OpenSmash's own)
 REPO_API = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}"
 SOURCE_VERSION = os.path.join("tools", "source_version.txt")   # "<commit> <date>": GitHub's ZIP fills it in
 USER_AGENT = "OpenSmash-installer"
@@ -60,7 +60,7 @@ NEED_DISK_GB = 30   # (the C, the objects and the program: 7 GB; the update's da
 MIN_RAM_GB = 7   # (8 GB machines report a little less)
 PY7ZR = "py7zr==1.1.4"   # (the Windows installer's pin)
 PYTHON_EXTRA = ["pillow"]   # (the overlay font: tools/linux/make_overlay_font.py)
-LAUNCHERS = ["install-opensmash.sh", "install-windowsmash.sh", "play-ssbu.sh", "opensmash-launcher.sh", "tools/linux/askpass.sh",
+LAUNCHERS = ["install-opensmash.sh", "install-windowsmash.sh", "play-ssbu.sh", "tools/linux/askpass.sh",
              "launchers/play-ssbu-offline.sh", "launchers/host-ssbu-netplay.sh", "launchers/join-ssbu-netplay.sh",
              "launchers/unlock-all-fighters.sh", "launchers/prepare-shaders.sh", "tools/linux/rebuild-all.sh"]   # (made runnable: chmod 755)
 # The third-party parts of the build (tools/linux/toolchain.py): (what, URL, SHA-256, file, where it goes,
@@ -301,16 +301,6 @@ def desktop_entry(root):
             "Comment=Super Smash Bros. Ultimate, recompiled from your own copy\n"
             f"Exec={exec_line}\nPath={root}\nIcon={posixpath.join(root, 'docs', 'assets', 'opensmash.ico')}\n"
             "Terminal=true\nCategories=Game;\n")
-
-
-def launcher_desktop_entry(root):
-    """The OpenSmash Launcher's entry in the applications menu (opensmash-launcher.sh: setup, update, Play, settings
-    and mods in a window, no terminal); Steam's Add a Non-Steam Game lists it from there."""
-    exec_line = " ".join(desktop_quote(a) for a in ("bash", posixpath.join(root, "opensmash-launcher.sh")))
-    return ("[Desktop Entry]\nType=Application\nName=OpenSmash Launcher\nGenericName=Super Smash Bros. Ultimate\n"
-            "Comment=Set up, update, play and mod OpenSmash (Super Smash Bros. Ultimate, recompiled from your own copy)\n"
-            f"Exec={exec_line}\nPath={root}\nIcon={posixpath.join(root, 'docs', 'assets', 'opensmash.ico')}\n"
-            "Terminal=false\nCategories=Game;\n")
 
 
 def write_desktop_entry(path, text):
@@ -1246,20 +1236,8 @@ def step_files(a):
 
 
 # ---- step 7: launchers ----------------------------------------------------------------------------------
-def step_opensmash_launcher(a):
-    """(v0.5.0) the OpenSmash launcher (OpenSmash.Avalonia: Windows' launcher, with the account sign-in the official
-    lobbies need) into this folder: built here with the .NET SDK, else the newest release's (tools/launcher_fetch.py).
-    Not needed to play: when neither works the web launcher stays, and nothing stops."""
-    import launcher_fetch
-    try:
-        launcher_fetch.ensure(ROOT, log=info, dry_run=a.dry_run)
-    except Exception as e:   # (never the setup's end: the web launcher is there)
-        info(f"the OpenSmash launcher: not now ({type(e).__name__}: {e}); the web launcher stays")
-
-
 def step_launchers(a):
     step("[7/8] Launchers")
-    step_opensmash_launcher(a)
     for name in LAUNCHERS:
         path = os.path.join(ROOT, name)
         if os.path.isfile(path) and not a.dry_run:
@@ -1280,12 +1258,9 @@ def step_launchers(a):
             f.write(text)
         os.chmod(entry, 0o755)
         info(f"applications menu: OpenSmash ({entry})")
-    launcher = os.path.join(apps, "opensmash-launcher.desktop")
-    if a.dry_run:
-        would(f"add the OpenSmash Launcher to the applications menu ({launcher})")
-    else:
-        write_desktop_entry(launcher, launcher_desktop_entry(ROOT))
-        info(f"applications menu: OpenSmash Launcher ({launcher}): setup, updates, Play, settings and mods in a window")
+    launcher = os.path.join(apps, "opensmash-launcher.desktop")   # (OpenSmash's launcher: not in this fork)
+    if os.path.isfile(launcher) and not a.dry_run:
+        os.remove(launcher)
     info("in this folder: play-ssbu.sh (online); in launchers/: play-ssbu-offline.sh, host-ssbu-netplay.sh, "
          "join-ssbu-netplay.sh, unlock-all-fighters.sh, prepare-shaders.sh")
     firewall = None
@@ -1357,7 +1332,6 @@ def main(argv=None):
             os.execv(sys.executable, [sys.executable, "-u", os.path.join(ROOT, "tools", "linux", "install_linux.py"),
                                       *args, "--no-update"])
         if a.update_only:
-            step_opensmash_launcher(a)   # (the launcher's Update: a launcher of the updated sources, or a newer release's)
             print("Update done." if not a.dry_run else "")
             return 0
         step_check_pc()

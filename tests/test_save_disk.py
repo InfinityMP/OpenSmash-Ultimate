@@ -50,15 +50,12 @@ class SaveDiskTests(unittest.TestCase):
         import trim
         self.assertEqual(set(B.SAVE_DISK["SSBU_TRIM"].split(",")), set(trim.WHAT))
 
-    def test_the_installer_and_the_launcher_read_the_same_file(self):
+    def test_the_installer_and_the_build_read_the_same_file(self):
         ps1 = (ROOT / "tools" / "install_opensmash.ps1").read_text(encoding="utf-8-sig")
-        core = (ROOT / "OpenSmash.Core" / "DiskSpace.cs").read_text(encoding="utf-8")
         self.assertEqual(B.SAVE_DISK_FILE.replace("\\", "/"), "config/save_disk.txt")
         self.assertIn("'save_disk.txt'", ps1)
         self.assertIn("$env:SSBU_TRIM = 'c,nsp,map'", ps1)
         self.assertIn("$env:SSBU_DATA_IN_PLACE = '1'", ps1)
-        self.assertIn('SettingFile = "save_disk.txt"', core)
-        self.assertIn('TrimWhat = "c,nsp,map"', core)
 
 
 if __name__ == "__main__":

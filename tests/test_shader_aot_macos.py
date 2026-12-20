@@ -18,10 +18,5 @@ class MacosSkips(unittest.TestCase):
                 mock.patch.object(S.subprocess, "run", side_effect=AssertionError("ran a compiler")):
             self.assertEqual(S.main(), 0)
 
-    def test_setup_skips_the_step_on_macos(self):
-        src = (ROOT / "OpenSmash.Avalonia" / "MainWindow.cs").read_text(encoding="utf-8")
-        self.assertIn("p.Platform!=DesktopPlatform.Windows&&p.Platform!=DesktopPlatform.MacOS", src)
-
-
 if __name__ == "__main__":
     unittest.main()

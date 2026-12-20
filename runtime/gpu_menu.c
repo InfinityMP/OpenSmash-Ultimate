@@ -757,7 +757,7 @@ static void mods_rows(int fresh)
     if (nmenu_mods == MENU_MODS)
         add(R_NONE, K_INFO, W_NONE, "More mods", "The first ones only: the launcher lists them all.");
     else if (!nmenu_mods)
-        add(R_NONE, K_INFO, W_NONE, "No mod installed", "Mods are installed with the launcher (OpenSmash.exe) or the Mods app.");
+        add(R_NONE, K_INFO, W_NONE, "No mod installed", "Mods are installed with the Mods app.");
 }
 
 /* A mod's (or the code patches') switch turned (dir: either way: it flips). */

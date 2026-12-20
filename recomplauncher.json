@@ -79,10 +79,13 @@
   },
   "start": {
     "program": [
-      "OpenSmash.exe"
+      "build/ssbu.exe"
     ],
     "args": [
-      "--play"
+      "dump/modules",
+      "--status",
+      "30",
+      "--online"
     ]
   },
   "folders": {

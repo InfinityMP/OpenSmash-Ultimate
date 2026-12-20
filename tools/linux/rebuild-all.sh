@@ -19,7 +19,4 @@ if [ -z "$py" ]; then
 fi
 
 "$py" -u tools/build_game.py "$@"
-echo "Checking the Python launcher syntax..."
-"$py" -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); compile(p.read_text(encoding="utf-8"), str(p), "exec")' \
-    tools/weblauncher/launcher.py
-echo "Game build and launcher syntax check complete."
+echo "Game build complete."
