@@ -69,7 +69,7 @@ static struct {
     int view;             /* VIEW_* (display.h) */
     int uw_online;        /* experimental_ultrawide_online: the picture shape kept in online matches (read at the start) */
     int timer;            /* TIMER_* (display.h): where a fight's timer is drawn */
-} cfg = {MODE_WINDOWED, 1280, 720, 3, 1, 1, 1, PACING_CLOCK, 0, "auto", 1.0f, 1.0, RENDERER_DEFAULT, "16:9", VIEW_HYBRID, 0, TIMER_RIGHT};
+} cfg = {MODE_WINDOWED, 1280, 720, 3, 1, 0, 1, PACING_CLOCK, 0, "auto", 1.0f, 1.0, RENDERER_DEFAULT, "16:9", VIEW_HYBRID, 0, TIMER_RIGHT};
 
 static int cfg_runahead;   /* display.ini's runahead (display_runahead) */
 static int cfg_frame_rate = 60;   /* display.ini's frame_rate: 60, 120 or 240 (display_frame_rate) */
@@ -150,8 +150,9 @@ static const char DEFAULT_INI[] =
     "low_latency = 1\n"
     "; hide_cursor = 1: hide the mouse pointer over the game after 2 seconds without moving it.\n"
     "hide_cursor = 1\n"
-    "; overlay = 1: show the frame rate in the corner from the start (F1 shows or hides it while playing).\n"
-    "overlay = 1\n"
+    "; overlay: no longer read. The game always starts without the frame rate in the corner (on a handheld\n"
+    ";   there is no key to hide it); F1, or the settings menu, shows or hides it until the game ends.\n"
+    "overlay = 0\n"
     "; volume = 0-100: the game's whole sound, over its own sound settings (0 is silent). The settings menu changes it while playing.\n"
     "volume = 100\n"
     "; ui_language: auto follows the system UI language; en and zh-CN are supplied (locales/ adds more).\n"
@@ -566,7 +567,8 @@ static int saved_renderer = -1;   /* (the same for the renderer: -1 none saved) 
 void display_set_renderer(int renderer) { saved_renderer = renderer == RENDERER_VULKAN || renderer == RENDERER_D3D11 ? renderer : RENDERER_DEFAULT; }
 static char saved_gpu[64];   /* (and the graphics card: the menu shows its choice at once, the card is picked at the next start) */
 void display_set_gpu(const char *gpu) { snprintf(saved_gpu, sizeof saved_gpu, "%s", gpu && *gpu ? gpu : "auto"); }
-int display_overlay(void) { load(); return cfg.overlay; }
+/* (InfinityMP: never from the start, whatever an older display.ini says - a handheld has no F1 to hide it) */
+int display_overlay(void) { return 0; }
 float display_overlay_scale(void) { load(); return overlay_scale; }
 int display_net_ping(void) {   /* (SSBU_NET_PING=0/1 wins over display.ini's net_ping; read once) */
     static int on = -1;

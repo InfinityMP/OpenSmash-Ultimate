@@ -1092,7 +1092,7 @@ static void build(void)
         r = add(R_CURSOR, K_CHOICE, W_NOW, "Hide the mouse pointer", "Hides the pointer over the game after 2 seconds without moving it.");
         snprintf(r->value, sizeof r->value, "%s", on_off(ds.hide_cursor));
         r = add(R_OVERLAY, K_CHOICE, W_NOW, "Frame rate in the corner", "The frame rate and a graph of frame times (F1 shows or hides it while playing; F2 adds details).");
-        snprintf(r->value, sizeof r->value, "%s", on_off(overlay_on ? *overlay_on : ds.overlay));
+        snprintf(r->value, sizeof r->value, "%s", on_off(overlay_on ? *overlay_on : 0));
         note_env(r, "SSBU_OVERLAY");
 #ifdef __APPLE__
         r = add(R_SIZE, K_CHOICE, W_RESTART, "Window size", "The size of the game's window when it is not full screen, in points (on a Retina display, a point is 2 x 2 pixels).");
@@ -1831,8 +1831,7 @@ static void change(const Row *row, int dir)
         break;
     case R_OVERLAY:
         if (overlay_on)
-            *overlay_on = !*overlay_on;
-        set_display("overlay", overlay_on && *overlay_on ? "1" : "0");
+            *overlay_on = !*overlay_on;   /* (not kept: the game always starts without it) */
         break;
     case R_SIZE:
 #ifndef __APPLE__
