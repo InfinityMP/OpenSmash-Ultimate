@@ -36,7 +36,9 @@ RUNTIME = re.compile(r"^opensmash-runtime-(windows|linux|macos)-([a-z0-9-]+)\.zi
 # The launchers' package (tools/make_recomplauncher_zip.py): the project and recomplauncher.json, what Infinity Launcher
 # installs. Audited and in SHA256SUMS like the rest, not in the manifest; only the release's own version, and required:
 # a release without it takes the project out of the players' folders at their next update (v0.5.1).
-RECOMPLAUNCHER = re.compile(r"^OpenSmash-v(.+)-Windows-x64\.zip$")
+# One for each system, the same project under each name: every release is for Windows and Linux.
+RECOMPLAUNCHER = re.compile(r"^OpenSmash-v(.+)-(Windows|Linux)-x64\.zip$")
+RECOMPLAUNCHER_SYSTEMS = ("Windows", "Linux")
 
 
 def _audit_rules():
@@ -138,7 +140,7 @@ def manifest(dist, ver, commit, channel="stable", lobby=None, min_level=0, game_
         m["game_build"] = kind
         if minutes and kind == "recompile":
             m["game_build_minutes"] = minutes
-    sums, package = [], False
+    sums, package = [], set()
     for name in sorted(os.listdir(dist)):
         path = os.path.join(dist, name)
         if not os.path.isfile(path) or name in (MANIFEST, "SHA256SUMS") or name.endswith(".sha256"):
@@ -151,11 +153,12 @@ def manifest(dist, ver, commit, channel="stable", lobby=None, min_level=0, game_
         elif RECOMPLAUNCHER.match(name):
             if RECOMPLAUNCHER.match(name).group(1) != ver:
                 raise SystemExit(f"{name}: the launchers' zip of another version (this release is {ver})")
-            package = True
+            package.add(RECOMPLAUNCHER.match(name).group(2))
         else:
-            raise SystemExit(f"{name}: not a file a release holds (the runtime's zips, the launchers' zip)")
-    if not package:
-        raise SystemExit(f"{dist}: no OpenSmash-v{ver}-Windows-x64.zip (tools/make_recomplauncher_zip.py)")
+            raise SystemExit(f"{name}: not a file a release holds (the runtime's zips, the launchers' zips)")
+    for system in RECOMPLAUNCHER_SYSTEMS:
+        if system not in package:
+            raise SystemExit(f"{dist}: no OpenSmash-v{ver}-{system}-x64.zip (tools/make_recomplauncher_zip.py)")
     problems = audit([os.path.join(dist, n) for n in sorted(os.listdir(dist)) if os.path.isfile(os.path.join(dist, n))])
     if problems:
         raise SystemExit("game data in the release, not made:\n  " + "\n  ".join(problems))

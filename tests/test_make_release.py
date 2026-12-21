@@ -25,11 +25,12 @@ class Release(unittest.TestCase):
         self.package("0.5.0")
 
     def package(self, ver):
-        """the launchers' zip of version ver, the only one in dist"""
+        """the launchers' zips of version ver (Windows and Linux), the only ones in dist"""
         for n in os.listdir(self.dist):
             if M.RECOMPLAUNCHER.match(n):
                 os.remove(os.path.join(self.dist, n))
-        self.zip(f"OpenSmash-v{ver}-Windows-x64.zip", {"recomplauncher.json": b"{}", "tools/install_opensmash.ps1": b"#"})
+        for system in M.RECOMPLAUNCHER_SYSTEMS:
+            self.zip(f"OpenSmash-v{ver}-{system}-x64.zip", {"recomplauncher.json": b"{}", "tools/install_opensmash.ps1": b"#"})
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -58,7 +59,7 @@ class Release(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 M.manifest(self.dist, "v0.5.0", COMMIT, lobby=numbers)
         with open(os.path.join(self.dist, "SHA256SUMS")) as f:
-            self.assertEqual(len(f.read().splitlines()), 2)   # (the runtime's zip and the launchers' zip)
+            self.assertEqual(len(f.read().splitlines()), 3)   # (the runtime's zip and the launchers' two zips)
 
     def test_game_build(self):   # (0.6.0) optional: what the game's update does
         self.package("0.6.0")
@@ -77,6 +78,10 @@ class Release(unittest.TestCase):
     def test_package_required(self):
         """the launchers' zip of this very version: without it the next update takes the project out of the folders"""
         os.remove(os.path.join(self.dist, "OpenSmash-v0.5.0-Windows-x64.zip"))
+        with self.assertRaises(SystemExit):
+            M.manifest(self.dist, "v0.5.0", COMMIT)
+        self.package("0.5.0")   # (every release is for Windows and Linux: one without the Linux zip is refused too)
+        os.remove(os.path.join(self.dist, "OpenSmash-v0.5.0-Linux-x64.zip"))
         with self.assertRaises(SystemExit):
             M.manifest(self.dist, "v0.5.0", COMMIT)
         with open(os.path.join(self.dist, "OpenSmash.exe"), "wb") as f:   # (OpenSmash's launcher: not this fork's)
