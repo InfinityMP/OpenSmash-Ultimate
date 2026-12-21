@@ -17,7 +17,6 @@ import argparse
 import io
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
 import zipfile
@@ -32,23 +31,27 @@ def manifest(tag):
     return (json.dumps(data, indent=2) + "\n").encode("utf-8")
 
 
+# The launcher runs the first program of recomplauncher.json's lists that the install has: prepare.program is
+# ["recomplauncher-prepare.cmd", "recomplauncher-prepare.sh"], so the Linux package must not have the .cmd (on Linux
+# it was run, and failed: "Permission denied"). Windows' has both; build/ssbu.exe, the start, is only ever built there.
+LEFT_OUT = {"Windows": set(), "Linux": {"recomplauncher-prepare.cmd"}}
+
+
 def build(tag, out, rev=None):
-    """OpenSmash-<tag>-Windows-x64.zip in out: the source at rev (the tag when None) with the tag's recomplauncher.json
-    at the top. Its path."""
+    """OpenSmash-<tag>-Windows-x64.zip and -Linux-x64.zip in out: the source at rev (the tag when None) with the tag's
+    recomplauncher.json at the top, the Linux one without Windows' setup program. The Windows one's path."""
     source = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=zip", rev or tag], capture_output=True, check=True).stdout
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    target = out / f"OpenSmash-{tag}-Windows-x64.zip"
-    with zipfile.ZipFile(io.BytesIO(source)) as src, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as dst:
-        for info in src.infolist():
-            if info.filename == "recomplauncher.json":
-                continue
-            dst.writestr(info, src.read(info))
-        dst.writestr("recomplauncher.json", manifest(tag))
-    # (the same project on Linux: its setup is recomplauncher-prepare.sh, its start play-infinity.sh. A copy under the
-    # Linux name, so that the library's linux-x64 package names a Linux file)
-    shutil.copyfile(target, out / f"OpenSmash-{tag}-Linux-x64.zip")
-    return target
+    for system, left_out in LEFT_OUT.items():
+        target = out / f"OpenSmash-{tag}-{system}-x64.zip"
+        with zipfile.ZipFile(io.BytesIO(source)) as src, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as dst:
+            for info in src.infolist():
+                if info.filename == "recomplauncher.json" or info.filename in left_out:
+                    continue
+                dst.writestr(info, src.read(info))
+            dst.writestr("recomplauncher.json", manifest(tag))
+    return out / f"OpenSmash-{tag}-Windows-x64.zip"
 
 
 def main(argv=None):

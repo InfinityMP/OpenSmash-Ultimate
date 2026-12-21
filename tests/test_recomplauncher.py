@@ -65,8 +65,16 @@ class RecompLauncherZip(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = make_recomplauncher_zip.build("v9.9.9", pathlib.Path(tmp) / "dist", rev="HEAD")
             self.assertEqual(out.name, "OpenSmash-v9.9.9-Windows-x64.zip")
-            linux = out.parent / "OpenSmash-v9.9.9-Linux-x64.zip"
-            self.assertEqual(linux.read_bytes(), out.read_bytes())
+            # Linux: the same project without Windows' setup program, which the launcher would run first (#Linux 0.7.1)
+            with zipfile.ZipFile(out.parent / "OpenSmash-v9.9.9-Linux-x64.zip") as z:
+                linux = set(z.namelist())
+            with zipfile.ZipFile(out) as z:
+                windows = set(z.namelist())
+            self.assertEqual(windows - linux, {"recomplauncher-prepare.cmd"})
+            self.assertEqual(linux - windows, set())
+            for program in ("recomplauncher-prepare.sh", "play-infinity.sh", "tools/recomplauncher_prepare.ps1",
+                            "tools/install_opensmash.ps1"):   # (the last two: the library's proof files, in both)
+                self.assertIn(program, linux)
             with zipfile.ZipFile(out) as z:
                 names = z.namelist()
                 # (at the top, no folder around them: RecompLauncher's game folder is the project)
