@@ -55,6 +55,7 @@
       "{install}/build/infinity_ready.txt",
       "{install}/dump/modules/romfs.cfg"
     ],
+    "keeps_copy": true,
     "args": [
       "-Game",
       "{input:game}",

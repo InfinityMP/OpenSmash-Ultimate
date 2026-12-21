@@ -43,6 +43,32 @@ class RecompLauncherManifest(unittest.TestCase):
             if arg.startswith("{input:"):
                 self.assertIn(arg[7:-1], {i["id"] for i in self.data["inputs"]})
 
+    def test_an_update_rebuilds_without_the_game_files(self):
+        # (the launcher then leaves out the paths and keeps the bare flags: each setup reads them, and stops with what to
+        # do when dump/ has nothing of the game's)
+        self.assertIs(self.data["prepare"]["keeps_copy"], True)
+        args = [a for a in self.data["prepare"]["args"] if not a.startswith("{input:")]
+        self.assertEqual(args, ["-Game", "-ProdKeys", "-TitleKeys"])
+        runs = []
+        if shutil.which("powershell"):
+            runs.append(("tools/recomplauncher_prepare.ps1",
+                         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]))
+        bash = shutil.which("bash") if sys.platform != "win32" else None
+        if bash:
+            runs.append(("recomplauncher-prepare.sh", [bash]))
+        if not runs:
+            self.skipTest("neither PowerShell nor bash")
+        for script, run in runs:
+            with self.subTest(script), tempfile.TemporaryDirectory() as tmp:
+                copy = pathlib.Path(tmp, script)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(ROOT / script, copy)
+                done = subprocess.run(run + [str(copy)] + args + ["-AcceptLicense", "-DryRun"], cwd=tmp,
+                                      capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("Press Set up again in Infinity Launcher and choose the game files", done.stderr)
+                self.assertNotIn("unknown argument", done.stderr)
+
     def test_licence_is_never_ticked_for_the_player(self):
         option = self.data["prepare"]["options"][0]
         self.assertIn("license", option)

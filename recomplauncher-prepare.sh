@@ -8,15 +8,21 @@
 # made without asking (--container), since the launcher has no terminal to ask in, and nothing is added to the system.
 #
 #   recomplauncher-prepare.sh -Game <folder> -ProdKeys <file or folder> [-TitleKeys <file>] [-DryRun]
+#
+# Without a game folder (the launcher's rebuild after an update: recomplauncher.json "keeps_copy" leaves out the paths
+# and keeps the bare -Game, -ProdKeys and -TitleKeys) it builds from what dump/ already holds from the game files.
 root="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 cd "$root" || exit 1
 
 game="" prod="" title="" dry=()
+flag() { case "$1" in -Game|-ProdKeys|-TitleKeys|-DryRun|-AcceptLicense) return 0;; esac; return 1; }
 while [ $# -gt 0 ]; do
+    # (a flag's value, unless the launcher left it out: then the next is a flag, or there is none)
+    if [ $# -ge 2 ] && ! flag "$2"; then value="$2" n=2; else value="" n=1; fi
     case "$1" in
-        -Game) game="$2"; shift 2;;
-        -ProdKeys) prod="$2"; shift 2;;
-        -TitleKeys) title="$2"; shift 2;;
+        -Game) game="$value"; shift $n;;
+        -ProdKeys) prod="$value"; shift $n;;
+        -TitleKeys) title="$value"; shift $n;;
         -DryRun) dry=(--dry-run); shift;;
         -AcceptLicense) shift;;   # (Windows' compiler download: nothing to accept here)
         *) echo "recomplauncher-prepare.sh: unknown argument $1" >&2; exit 2;;
@@ -38,6 +44,11 @@ if [ -f "$prod" ]; then
         [ -f "$title" ] && cp -f "$title" "$keys/title.keys"
     fi
 fi
+
+# the game files, or none: a rebuild from what dump/ holds (install_linux.py does not ask for them again then)
+files=()
+[ -n "$game" ] && files+=(--game "$game")
+[ -n "$keys" ] && files+=(--keys "$keys")
 
 # (the launcher counts the game as set up once this is there: gone until this build succeeds)
 ready="$root/build/infinity_ready.txt"
@@ -82,11 +93,15 @@ while IFS= read -r line; do
             fi
         fi
     fi
-    case "$line" in *"nothing that goes into the game changed"*|*"nothing to compile"*) nothing=1;; esac
+    case "$line" in *"nothing that goes into the game changed"*|*"nothing to compile"*|*"nothing to do (delete it to build again)"*) nothing=1;; esac
     printf '%s\n' "$line" >&2
-done < <(bash "$root/install-opensmash.sh" --game "$game" --keys "$keys" --no-firmware --yes --no-update --container \
+done < <(bash "$root/install-opensmash.sh" "${files[@]}" --no-firmware --yes --no-update --container \
              "${dry[@]}" </dev/null 2>&1; echo "__exit $?")
-[ "$code" = 0 ] || exit "$code"
+if [ "$code" != 0 ]; then
+    # (a rebuild that needed the game files after all: with the marker gone, Set up asks for them)
+    [ -z "$game" ] && echo "The game could not be rebuilt from what it read before. Press Set up again in Infinity Launcher and choose the game files." >&2
+    exit "$code"
+fi
 if [ ${#dry[@]} -eq 0 ]; then
     if [ ! -f "$root/build-linux/ssbu" ]; then
         echo "The setup ended but the game was not built (build-linux/ssbu is missing): see the log above." >&2
