@@ -79,5 +79,5 @@ jobs:
           pre=(); [ "$channel" = testing ] && pre=(--prerelease)
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft "${pre[@]}" --verify-tag \
             --title "OpenSmash ${{ needs.check.outputs.version }}" \
-            --notes "OpenSmash ${{ needs.check.outputs.version }} for Infinity: install it from Infinity Launcher, which builds the game from your own copy and signs you in with your Infinity account." \
+            --notes "OpenSmash ${{ needs.check.outputs.version }} for Infinity: install and start it from Infinity Launcher, which signs you in with your Infinity account." \
             dist/*
