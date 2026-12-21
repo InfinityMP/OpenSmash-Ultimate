@@ -55,6 +55,11 @@ $install = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Ro
 if ($AcceptLicense) { $install += '-AcceptLicense' }
 if ($DryRun) { $install += '-DryRun' }
 
+# The launcher counts the game as set up once build\infinity_ready.txt is there (recomplauncher.json "done", the same
+# on Linux): gone until this build succeeds.
+$ready = Join-Path $Root 'build\infinity_ready.txt'
+if (-not $DryRun) { Remove-Item -LiteralPath $ready -Force -ErrorAction SilentlyContinue }
+
 # Each install step's share of the whole (the build, step 9, is most of the time).
 $start = @{ 1 = 0.0; 2 = 0.01; 3 = 0.02; 4 = 0.05; 5 = 0.12; 6 = 0.13; 7 = 0.14; 8 = 0.25; 9 = 0.26; 10 = 0.99 }
 $step = 0; $built = $false; $nothing = $false
@@ -76,5 +81,9 @@ $ErrorActionPreference = 'Continue'   # (the install's stderr lines must not sto
 }
 $code = $LASTEXITCODE
 if ($code -ne 0) { exit $code }
+if (-not $DryRun) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ready) | Out-Null
+    [IO.File]::WriteAllText($ready, (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + "`n")
+}
 Say 1 $(if ($nothing) { 'Already built' } else { 'Done' })
 exit 0

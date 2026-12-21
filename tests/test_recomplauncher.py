@@ -30,8 +30,14 @@ class RecompLauncherManifest(unittest.TestCase):
     def test_programs_are_in_the_release(self):
         self.assertTrue((ROOT / self.data["prepare"]["program"][0]).is_file())
         self.assertTrue((ROOT / "tools" / "recomplauncher_prepare.ps1").is_file())
+        # Linux: the launcher runs the first program of each list that exists, so Windows' come first
+        self.assertEqual(self.data["prepare"]["program"], ["recomplauncher-prepare.cmd", "recomplauncher-prepare.sh"])
+        self.assertTrue((ROOT / "recomplauncher-prepare.sh").is_file())
+        self.assertTrue((ROOT / "play-infinity.sh").is_file())
         # (the game itself, which the setup builds: this fork has no launcher program of its own)
-        self.assertEqual(self.data["start"]["program"], ["build/ssbu.exe"])
+        self.assertEqual(self.data["start"]["program"], ["build/ssbu.exe", "play-infinity.sh"])
+        # (set up: the marker both setups write once the game is built, on Windows and Linux alike)
+        self.assertIn("{install}/build/infinity_ready.txt", self.data["prepare"]["done"])
         self.assertEqual(self.data["start"]["args"], ["dump/modules", "--status", "30", "--online"])
         for arg in self.data["prepare"]["args"]:
             if arg.startswith("{input:"):
@@ -59,11 +65,14 @@ class RecompLauncherZip(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = make_recomplauncher_zip.build("v9.9.9", pathlib.Path(tmp) / "dist", rev="HEAD")
             self.assertEqual(out.name, "OpenSmash-v9.9.9-Windows-x64.zip")
+            linux = out.parent / "OpenSmash-v9.9.9-Linux-x64.zip"
+            self.assertEqual(linux.read_bytes(), out.read_bytes())
             with zipfile.ZipFile(out) as z:
                 names = z.namelist()
                 # (at the top, no folder around them: RecompLauncher's game folder is the project)
                 for top in ("recomplauncher.json", "tools/install_opensmash.ps1", "recomplauncher-prepare.cmd",
-                            "tools/recomplauncher_prepare.ps1", "runtime/"):
+                            "tools/recomplauncher_prepare.ps1", "recomplauncher-prepare.sh", "play-infinity.sh",
+                            "install-opensmash.sh", "tools/linux/install_linux.py", "runtime/"):
                     self.assertTrue(any(n == top or n.startswith(top) for n in names), top)
                 self.assertNotIn("OpenSmash.exe", names)
                 self.assertEqual(names.count("recomplauncher.json"), 1)

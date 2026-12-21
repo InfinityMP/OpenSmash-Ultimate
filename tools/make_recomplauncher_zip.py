@@ -17,6 +17,7 @@ import argparse
 import io
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -44,6 +45,9 @@ def build(tag, out, rev=None):
                 continue
             dst.writestr(info, src.read(info))
         dst.writestr("recomplauncher.json", manifest(tag))
+    # (the same project on Linux: its setup is recomplauncher-prepare.sh, its start play-infinity.sh. A copy under the
+    # Linux name, so that the library's linux-x64 package names a Linux file)
+    shutil.copyfile(target, out / f"OpenSmash-{tag}-Linux-x64.zip")
     return target
 
 

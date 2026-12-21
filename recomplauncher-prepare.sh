@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Infinity Launcher's setup step on Linux (recomplauncher.json "prepare"), as recomplauncher-prepare.cmd is on Windows:
+# the whole install, unattended. It runs install-opensmash.sh with the game folder and the keys the player picked, never
+# asks anything, and turns its steps ("[N/8] ...") and the build's percentages into the lines the launcher reads:
+#     progress <0..1> <text>
+# Everything else goes to stderr, the launcher's log. Exit 0 when the game is built (build-linux/ssbu).
+# On SteamOS and the other image-based systems the build runs in OpenSmash's container (tools/linux/container.sh): it is
+# made without asking (--container), since the launcher has no terminal to ask in, and nothing is added to the system.
+#
+#   recomplauncher-prepare.sh -Game <folder> -ProdKeys <file or folder> [-TitleKeys <file>] [-DryRun]
+root="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+cd "$root" || exit 1
+
+game="" prod="" title="" dry=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -Game) game="$2"; shift 2;;
+        -ProdKeys) prod="$2"; shift 2;;
+        -TitleKeys) title="$2"; shift 2;;
+        -DryRun) dry=(--dry-run); shift;;
+        -AcceptLicense) shift;;   # (Windows' compiler download: nothing to accept here)
+        *) echo "recomplauncher-prepare.sh: unknown argument $1" >&2; exit 2;;
+    esac
+done
+
+say() {   # <fraction> <text>
+    printf 'progress %s %s\n' "$1" "$2"
+}
+
+# install-opensmash.sh wants one folder with prod.keys and title.keys: the launcher gives two files
+keys="$prod"
+if [ -f "$prod" ]; then
+    keys="$root/dump/recomplauncher_keys"
+    mkdir -p "$keys" && chmod 700 "$keys"
+    cp -f "$prod" "$keys/prod.keys"
+    if [ -n "$title" ]; then
+        [ -d "$title" ] && title="$title/title.keys"
+        [ -f "$title" ] && cp -f "$title" "$keys/title.keys"
+    fi
+fi
+
+# (the launcher counts the game as set up once this is there: gone until this build succeeds)
+ready="$root/build/infinity_ready.txt"
+rm -f "$ready"
+
+# each step's share of the whole (the build, step 8, is most of the time)
+step_start() {
+    case "$1" in 1) echo 0;; 2) echo 0.01;; 3) echo 0.02;; 4) echo 0.08;; 5) echo 0.12;; 6) echo 0.15;; 7) echo 0.24;; *) echo 0.25;; esac
+}
+
+say 0 "Starting the OpenSmash setup"
+export PYTHONUNBUFFERED=1
+step=0 nothing="" code=1
+while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ ^__exit\ ([0-9]+)$ ]]; then   # (the installer's exit code: the last line)
+        code="${BASH_REMATCH[1]}"
+        continue
+    fi
+    if [[ "$line" =~ ^\[([0-9])/8\][[:space:]]*(.+)$ ]]; then
+        step="${BASH_REMATCH[1]}"
+        say "$(step_start "$step")" "${BASH_REMATCH[2]}"
+    elif [ "$step" = 8 ] && [[ "$line" =~ ([0-9]{1,3})% ]]; then
+        pct="${BASH_REMATCH[1]}"
+        [ "$pct" -le 100 ] && say "$(awk "BEGIN { printf \"%.3f\", 0.25 + 0.74 * $pct / 100 }")" "Building the game: ${line#"${line%%[![:space:]]*}"}"
+    fi
+    case "$line" in *"nothing that goes into the game changed"*|*"nothing to compile"*) nothing=1;; esac
+    printf '%s\n' "$line" >&2
+done < <(bash "$root/install-opensmash.sh" --game "$game" --keys "$keys" --no-firmware --yes --no-update --container \
+             "${dry[@]}" </dev/null 2>&1; echo "__exit $?")
+[ "$code" = 0 ] || exit "$code"
+if [ ${#dry[@]} -eq 0 ]; then
+    if [ ! -f "$root/build-linux/ssbu" ]; then
+        echo "The setup ended but the game was not built (build-linux/ssbu is missing): see the log above." >&2
+        exit 1
+    fi
+    mkdir -p "$root/build" && date -u +%Y-%m-%dT%H:%M:%SZ >"$ready"
+fi
+say 1 "$([ -n "$nothing" ] && echo "Already built" || echo "Done")"
+exit 0
