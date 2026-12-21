@@ -60,9 +60,24 @@ while IFS= read -r line; do
     if [[ "$line" =~ ^\[([0-9])/8\][[:space:]]*(.+)$ ]]; then
         step="${BASH_REMATCH[1]}"
         say "$(step_start "$step")" "${BASH_REMATCH[2]}"
-    elif [ "$step" = 8 ] && [[ "$line" =~ ([0-9]{1,3})% ]]; then
-        pct="${BASH_REMATCH[1]}"
-        [ "$pct" -le 100 ] && say "$(awk "BEGIN { printf \"%.3f\", 0.25 + 0.74 * $pct / 100 }")" "Building the game: ${line#"${line%%[![:space:]]*}"}"
+    elif [ "$step" = 8 ]; then
+        # the build's bars: "[####----]  15%  about 22 min left  (compiling game: 178 of 1,578 files)"; a bar that
+        # redraws itself with \r arrives as one line, its last state at the end
+        last="${line##*$'\r'}"
+        if [[ "$last" =~ \]\ +([0-9]{1,3})%(.*)$ ]]; then
+            pct="${BASH_REMATCH[1]}" rest="${BASH_REMATCH[2]}"
+            rest="$(sed -E 's/^ +//; s/ +/ /g' <<<"$rest")"
+            # writing the game's code as C, then compiling it: most of the time
+            case "$rest" in
+                *"writing the C code"*) base=0.25 span=0.20;;
+                *compiling*|*linking*) base=0.45 span=0.54;;
+                *) base="" ;;
+            esac
+            if [ -n "$base" ] && [ "$pct" -le 100 ]; then
+                text="Building the game: $pct%${rest:+, $rest}"
+                say "$(awk "BEGIN { printf \"%.3f\", $base + $span * $pct / 100 }")" "${text:0:120}"
+            fi
+        fi
     fi
     case "$line" in *"nothing that goes into the game changed"*|*"nothing to compile"*) nothing=1;; esac
     printf '%s\n' "$line" >&2
