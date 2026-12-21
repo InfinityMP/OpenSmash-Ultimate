@@ -50,6 +50,9 @@ step_start() {
 
 say 0 "Starting the OpenSmash setup"
 export PYTHONUNBUFFERED=1
+# (the installer, run by the launcher: no window of its own - a container rather than a password dialog where one can
+# be made - and no entry in the applications menu. SSBU_ variables reach it in the container too)
+export SSBU_INFINITY=1
 step=0 nothing="" code=1
 while IFS= read -r line; do
     line="${line%$'\r'}"

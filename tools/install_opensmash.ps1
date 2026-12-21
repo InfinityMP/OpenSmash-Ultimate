@@ -1567,6 +1567,12 @@ function Step-Compiler {
     }
     Write-Info ($check.Output -split "`n" | Where-Object { $_ -match 'ERROR' } | Select-Object -First 1)
     if (-not $BuildTools -and (Step-PortableCompiler)) { return }
+    # Infinity Launcher's setup opens no window of its own: the Build Tools' installer shows one, and an administrator
+    # prompt. There the portable compiler is the only way; a download that failed is tried again by the next setup.
+    if ($env:INFINITY_LAUNCHER -eq '1' -and -not $BuildTools) {
+        throw ("The compiler could not be downloaded (see above). Check the internet connection, then press Set up again " +
+               "in Infinity Launcher.")
+    }
     # @(): a function's list comes back as nothing when empty and as the one item when alone
     $instances = @(Get-VsInstances)
     $setup = Join-Path $VsInstallerDir 'setup.exe'

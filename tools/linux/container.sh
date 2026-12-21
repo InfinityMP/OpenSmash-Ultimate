@@ -115,7 +115,13 @@ container_setup() {
     done
     container_run "$@"
     system="$(container_image_system)"
-    [ -n "$system" ] || return 0
+    if [ -z "$system" ]; then
+        # Infinity Launcher's setup (recomplauncher-prepare.sh) has no terminal and must open no window: a system that
+        # lacks the build's packages would ask for the sudo password in a dialog. A container needs no password, so
+        # where distrobox or toolbox is installed the build goes in one there too.
+        [ "${SSBU_INFINITY:-}" = 1 ] && [ -n "$(container_tool)" ] || return 0
+        if [ "$(_os_field ID)" = fedora ]; then system=fedora; else system=steamos; fi   # (the image: Fedora's own, else Arch)
+    fi
     _host_ready "$root" && return 0
     tool="$(container_tool)"
     image="$(_container_image "$system")"

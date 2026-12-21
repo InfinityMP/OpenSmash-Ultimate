@@ -1238,6 +1238,9 @@ def step_files(a):
 # ---- step 7: launchers ----------------------------------------------------------------------------------
 def step_launchers(a):
     step("[7/8] Launchers")
+    if os.environ.get("SSBU_INFINITY") == "1":   # (Infinity Launcher's setup: the launcher starts the game, signed in)
+        info("Infinity Launcher starts the game: no entry in the applications menu")
+        return
     for name in LAUNCHERS:
         path = os.path.join(ROOT, name)
         if os.path.isfile(path) and not a.dry_run:
