@@ -95,6 +95,37 @@ class ContainerTests(unittest.TestCase):
         self.assertTrue(ran[1].startswith("toolbox run --container opensmash env "), ran)
         self.assertEqual(self.noted(), "toolbox opensmash")
 
+    def test_infinity_launcher_uses_a_container_instead_of_a_password(self):
+        # Infinity Launcher's setup (SSBU_INFINITY=1) opens no window: on a system that is no image, one that lacks the
+        # build's packages goes in a container (Arch's) when distrobox is there, rather than sudo's password dialog
+        UBUNTU = 'NAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\nPRETTY_NAME="Ubuntu 24.04 LTS"\n'
+        self.system(UBUNTU)
+        self.tool("distrobox")
+        code, out, ran = self.run_script("install-opensmash.sh", "--container", "--yes", env={"SSBU_INFINITY": "1"})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(ran[0], "distrobox create --yes --name opensmash --image docker.io/library/archlinux:latest")
+        self.assertIn("SSBU_INFINITY=1", ran[1])
+        self.assertEqual(self.noted(), "distrobox opensmash")
+        # (its packages there already: no container)
+        (self.root / "build/container.txt").unlink()
+        code, out, ran = self.run_script("install-opensmash.sh", "--container", env={"SSBU_INFINITY": "1", "FAKE_READY": "1"})
+        self.assertEqual((code, ran), (0, []), out)
+        self.assertIn("INSTALLER", out)
+        # (no distrobox or toolbox: the installer as before, on the system itself; not where this machine has its own)
+        if shutil.which("distrobox") or shutil.which("toolbox"):
+            return
+        (self.bin / "distrobox").unlink()
+        code, out, ran = self.run_script("install-opensmash.sh", "--container", env={"SSBU_INFINITY": "1"})
+        self.assertEqual((code, ran), (0, []), out)
+        self.assertIn("INSTALLER", out)
+
+    def test_a_system_that_is_no_image_has_no_container_without_the_launcher(self):
+        self.system(ARCH)
+        self.tool("distrobox")
+        code, out, ran = self.run_script("install-opensmash.sh", "--container")
+        self.assertEqual((code, ran), (0, []), out)
+        self.assertIn("INSTALLER", out)
+
     def test_no_means_nothing_is_made(self):
         self.system(BAZZITE, ostree=True)
         self.tool("distrobox")
